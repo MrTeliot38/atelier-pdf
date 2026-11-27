@@ -25,6 +25,7 @@ Ce fichier est lu au début de chaque session. Il résume tout ce qu'il faut sav
 | `atelier-pdf-desktop/` | Application Windows (Electron 44). `prepare.js` copie l'application web dans `app/`. |
 | `atelier-pdf-android/` | Application Android (Capacitor 8). `prepare.js` copie l'application web dans `www/`. Identifiant `fr.atelierpdf.app`. |
 | `.github/workflows/android.yml` | Construit l'APK **non signé** à chaque envoi sur `main` et le dépose sur la branche `builds`. |
+| `.github/workflows/windows.yml` | « Installateur Windows » : construit sur une machine Windows de GitHub l'installateur NSIS (artefact, non signé tant que SignPath n'est pas configuré ; signé si lancé à la main avec « signer ») **et** le paquet Microsoft Store `.appx` (artefact). Le nom du flux est le même que l'ancien `installateur.yml` de la branche `installateur-windows` : utiliser `gh run list --workflow windows.yml`. |
 
 Branches : `main` (sources), `builds` (APK non signé + `apksigner.jar`, écrasée par le flux Android), `installateur-windows` (ancien moyen de transfert de l'installateur depuis le cloud ; inutile quand on construit sur le PC).
 
@@ -52,6 +53,13 @@ Branches : `main` (sources), `builds` (APK non signé + `apksigner.jar`, écras�
 - `main.js` : processus principal. Bloque toute requête réseau sauf la vérification de mise à jour (`UPDATE_REPO = 'MrTeliot38/atelier-pdf'`, hôtes github.com uniquement), IPC limités (lecture des polices avec liste blanche de dossiers, écriture uniquement là où la personne a choisi), impression, partage par PowerShell.
 - `preload.js` : API `window.atelierDesktop`. `build/afterPack.js` : icône, informations de version et « fuses » de sécurité.
 - **L'installateur officiel est `build/installer.nsi`** (NSIS écrit à la main : installation sans droits administrateur, mode « mise à jour » si déjà installé). Ce n'est pas l'installateur d'electron-builder.
+
+### Microsoft Store (en préparation)
+
+- Même code que la version Windows, empaqueté en `.appx` par `electron-builder --win appx` (`npm run store`) ; c'est Microsoft qui signe le paquet publié (plus d'alerte antivirus/SmartScreen).
+- `process.windowsStore` est vrai dans le paquet Store : la mise à jour intégrée y est **désactivée** (le Store s'en charge ; aucune connexion à internet), et le menu « Rechercher des mises à jour » disparaît.
+- Identité du produit (Partner Center › Identité du produit) : `build.appx` de `package.json` contient une identité **de test** ; le flux GitHub la remplace par les variables du dépôt `STORE_IDENTITY_NAME`, `STORE_PUBLISHER`, `STORE_PUBLISHER_NAME`. Logos du Store : `build/appx/`.
+- Version du paquet = version de l'application + « .0 » (exigé par le Store).
 
 ### Android (`atelier-pdf-android/`)
 
@@ -130,7 +138,7 @@ Correctif → Z+1 ; nouvelle fonction → Y+1.
 - Version Play Store (voir ci-dessus).
 - Vérification automatique des mises à jour activée par défaut.
 - Mode « Paragraphe » : conserver les retours à la ligne d'origine (aujourd'hui des lignes centrées, comme des horaires, fusionnent en un seul paragraphe).
-- Signature de l'installateur Windows (SignPath Foundation gratuit pour le logiciel libre, Azure Artifact Signing, ou Microsoft Store) pour supprimer l'alerte SmartScreen.
+- Signature de l'installateur Windows : demande SignPath Foundation envoyée le 2026-11-27 (en attente ; README « Code signing policy », modèles `.signpath/`). Repli payant possible : Certum Open Source (~69 €/an, au nom de Kevin, signature sur carte à puce). Azure Artifact Signing n'est pas ouvert aux particuliers en France.
 
 ## Pièges connus
 

@@ -1,7 +1,17 @@
 // Pont minimal et sûr entre la fenêtre et l'application
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
+// version Microsoft Store : pas de mise à jour intégrée (le Store s'en charge)
+const store = !!process.windowsStore;
+const updates = store ? {} : {
+  updateCheck: () => ipcRenderer.invoke('update:check'),
+  updateInstall: () => ipcRenderer.invoke('update:install'),
+  updateOpenPage: () => ipcRenderer.invoke('update:open-page'),
+  onUpdateProgress: cb => { const f = (_e, p) => cb(p); ipcRenderer.on('update:progress', f); return () => ipcRenderer.removeListener('update:progress', f); },
+};
 contextBridge.exposeInMainWorld('atelierDesktop', {
   platform: process.platform,
+  store,
+  ...updates,
   listFonts: () => ipcRenderer.invoke('fonts:list'),
   readFont: p => ipcRenderer.invoke('fonts:read', p),
   setDirty: d => ipcRenderer.send('dirty', !!d),
@@ -13,10 +23,6 @@ contextBridge.exposeInMainWorld('atelierDesktop', {
   pathFor: file => { try { const p = webUtils.getPathForFile(file) || null; if (p) ipcRenderer.send('allow-path', p); return p; } catch { return null; } },
   save: (p, bytes) => ipcRenderer.invoke('file:save', p, bytes),
   setTheme: t => ipcRenderer.send('theme:set', t),
-  updateCheck: () => ipcRenderer.invoke('update:check'),
-  updateInstall: () => ipcRenderer.invoke('update:install'),
-  updateOpenPage: () => ipcRenderer.invoke('update:open-page'),
-  onUpdateProgress: cb => { const f = (_e, p) => cb(p); ipcRenderer.on('update:progress', f); return () => ipcRenderer.removeListener('update:progress', f); },
   printers: () => ipcRenderer.invoke('print:printers'),
   printBegin: () => ipcRenderer.invoke('print:begin'),
   printSheet: (id, i, bytes) => ipcRenderer.invoke('print:sheet', id, i, bytes),

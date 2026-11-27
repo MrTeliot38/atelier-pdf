@@ -148,3 +148,31 @@ jobs:
           path: resultat/
           if-no-files-found: error
           retention-days: 30
+
+      # Paquet Microsoft Store (MSIX/APPX), à déposer dans Partner Center : c'est Microsoft qui le signe.
+      # Identité du produit : variables du dépôt STORE_IDENTITY_NAME, STORE_PUBLISHER, STORE_PUBLISHER_NAME
+      # (Partner Center › le produit › Identité du produit). Sans elles, identité de test (paquet non publiable).
+      - name: Construire le paquet Microsoft Store
+        working-directory: atelier-pdf-desktop
+        env:
+          ID_NAME: ${{ vars.STORE_IDENTITY_NAME }}
+          ID_PUB: ${{ vars.STORE_PUBLISHER }}
+          ID_PUBNAME: ${{ vars.STORE_PUBLISHER_NAME }}
+        run: |
+          $opts = @('--win', 'appx', '--x64', '--publish', 'never')
+          if ($env:ID_NAME) { $opts += "-c.appx.identityName=$env:ID_NAME" }
+          if ($env:ID_PUB) { $opts += "-c.appx.publisher=$env:ID_PUB" }
+          if ($env:ID_PUBNAME) { $opts += "-c.appx.publisherDisplayName=$env:ID_PUBNAME" }
+          if (-not $env:ID_NAME) { Write-Host "::warning::Identité Store non configurée : paquet de test, non publiable." }
+          npx electron-builder @opts
+          if ($LASTEXITCODE -ne 0) { throw "Construction du paquet Store échouée ($LASTEXITCODE)" }
+          New-Item -ItemType Directory -Force store | Out-Null
+          Move-Item dist\*.appx store\
+
+      - name: Publier le paquet Microsoft Store
+        uses: actions/upload-artifact@v4
+        with:
+          name: Atelier-PDF-${{ steps.v.outputs.version }}-Store${{ vars.STORE_IDENTITY_NAME == '' && '-test' || '' }}
+          path: atelier-pdf-desktop/store/
+          if-no-files-found: error
+          retention-days: 30

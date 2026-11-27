@@ -120,6 +120,10 @@ ipcMain.handle('print:run', guard(async (e, id, o) => {
 // Seul accès à internet de l'application : la page des versions publiées sur GitHub,
 // depuis une session à part (les fenêtres, elles, restent coupées d'internet).
 const UPDATE_REPO = 'MrTeliot38/atelier-pdf';
+// Version installée depuis le Microsoft Store (paquet MSIX) : c'est le Store qui fait les mises à jour.
+// L'application n'en cherche ni n'en télécharge aucune, et ne se connecte donc jamais à internet.
+const STORE = !!process.windowsStore;
+const noStoreUpdates = () => { if (STORE) throw new Error('Les mises à jour sont gérées par le Microsoft Store.'); };
 const updSes = () => session.fromPartition('atelier-updates');
 const verParts = v => String(v || '').replace(/^v/i, '').split(/[.-]/).slice(0, 3).map(n => parseInt(n, 10) || 0);
 const newerThan = (a, b) => { const x = verParts(a), y = verParts(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
@@ -143,13 +147,15 @@ async function latestRelease() {
 }
 let lastRelease = null, updating = false;
 ipcMain.handle('update:check', guard(async () => {
+  noStoreUpdates();
   lastRelease = await latestRelease();
   const current = app.getVersion();
   return { current, latest: lastRelease.latest, newer: !!lastRelease.latest && newerThan(lastRelease.latest, current), notes: lastRelease.notes, page: lastRelease.page,
     size: lastRelease.asset?.size || 0, installable: !!lastRelease.asset };
 }));
-ipcMain.handle('update:open-page', guard(async () => { shell.openExternal(lastRelease?.page || `https://github.com/${UPDATE_REPO}/releases/latest`); return true; }));
+ipcMain.handle('update:open-page', guard(async () => { noStoreUpdates(); shell.openExternal(lastRelease?.page || `https://github.com/${UPDATE_REPO}/releases/latest`); return true; }));
 ipcMain.handle('update:install', guard(async e => {
+  noStoreUpdates();
   if (updating) throw new Error('Téléchargement déjà en cours');
   const rel = lastRelease || await latestRelease();
   if (!rel.asset || !newerThan(rel.latest, app.getVersion())) throw new Error('Aucune mise à jour à installer');

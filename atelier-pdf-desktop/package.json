@@ -16,7 +16,8 @@
   "scripts": {
     "copy-app": "node prepare.js",
     "start": "node prepare.js && electron .",
-    "dist": "node prepare.js && electron-builder --win nsis --x64"
+    "dist": "node prepare.js && electron-builder --win nsis --x64",
+    "store": "node prepare.js && electron-builder --win appx --x64 --publish never"
   },
   "build": {
     "appId": "fr.atelierpdf.app",
@@ -69,6 +70,28 @@
     "electronLanguages": [
       "fr",
       "en-US"
-    ]
+    ],
+    "fileAssociations": [
+      {
+        "ext": "pdf",
+        "name": "Document PDF",
+        "description": "Document PDF",
+        "mimeType": "application/pdf",
+        "role": "Editor"
+      }
+    ],
+    "appx": {
+      "identityName": "AtelierPDF.Test",
+      "publisher": "CN=AtelierPDF-Test",
+      "publisherDisplayName": "Atelier PDF",
+      "applicationId": "AtelierPDF",
+      "displayName": "Atelier PDF",
+      "backgroundColor": "transparent",
+      "languages": [
+        "fr-FR"
+      ],
+      "showNameOnTiles": false,
+      "artifactName": "Atelier-PDF-${version}-Store.${ext}"
+    }
   }
 }
