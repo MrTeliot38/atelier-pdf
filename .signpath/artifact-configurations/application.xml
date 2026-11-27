@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Configuration d'artefact SignPath « application » (modèle, à recopier dans SignPath).
+     Artefact : le dossier win-unpacked construit par le flux « Installateur Windows », déposé en ZIP.
+     On ne signe que le programme d'Atelier PDF ; les DLL d'Electron (projets amont) restent telles quelles.
+     product-name : restriction exigée par SignPath Foundation (le fichier doit déclarer « Atelier PDF »). -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="Atelier PDF.exe" product-name="Atelier PDF">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

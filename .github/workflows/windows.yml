@@ -1,0 +1,150 @@
+# Construit l'installateur Windows d'Atelier PDF sur une machine Windows de GitHub, à partir de ce dépôt.
+#
+# - À chaque envoi sur main : installateur NON signé (artefact « Atelier-PDF-Setup-…-non-signe »).
+# - Lancement manuel avec « signer » coché : le programme puis l'installateur sont signés par SignPath
+#   (certificat de SignPath Foundation, gratuit pour les logiciels libres). Chaque signature doit être
+#   approuvée à la main dans SignPath. Nécessite, dans les réglages du dépôt :
+#     secret    SIGNPATH_API_TOKEN          (jeton d'API SignPath, rôle « submitter »)
+#     variable  SIGNPATH_ORGANIZATION_ID    (identifiant de l'organisation SignPath)
+#   et, dans SignPath : le projet « atelier-pdf », la politique « release-signing », et les configurations
+#   d'artefacts « application » et « installateur » (modèles dans .signpath/artifact-configurations/).
+#
+# Aucune clé n'est stockée dans ce dépôt : la clé de signature reste chez SignPath.
+name: Installateur Windows
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'atelier-pdf/**'
+      - 'atelier-pdf-desktop/**'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+    inputs:
+      signer:
+        description: 'Faire signer le programme et l''installateur par SignPath (approbation manuelle)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: windows-build
+  cancel-in-progress: true
+
+env:
+  SIGN: ${{ inputs.signer == true && vars.SIGNPATH_ORGANIZATION_ID != '' }}
+
+jobs:
+  installateur:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Version
+        id: v
+        run: |
+          $v = node -p "require('./atelier-pdf-desktop/package.json').version"
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "Atelier PDF $v"
+
+      - name: Construire le programme
+        working-directory: atelier-pdf-desktop
+        run: |
+          npm ci --no-audit --no-fund
+          node prepare.js
+          npx electron-builder --win dir --x64 --publish never
+
+      - name: Déposer le programme à signer
+        if: env.SIGN == 'true'
+        id: app
+        uses: actions/upload-artifact@v4
+        with:
+          name: programme-a-signer
+          path: atelier-pdf-desktop/dist/win-unpacked/
+          if-no-files-found: error
+
+      - name: Signer le programme (SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: atelier-pdf
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: application
+          github-artifact-id: ${{ steps.app.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 86400
+          output-artifact-directory: atelier-pdf-desktop/dist/signe
+
+      - name: Remplacer le programme par sa version signée
+        if: env.SIGN == 'true'
+        run: |
+          Copy-Item -Force "atelier-pdf-desktop/dist/signe/Atelier PDF.exe" "atelier-pdf-desktop/dist/win-unpacked/Atelier PDF.exe"
+          $s = Get-AuthenticodeSignature "atelier-pdf-desktop/dist/win-unpacked/Atelier PDF.exe"
+          Write-Host "Signature du programme : $($s.Status) — $($s.SignerCertificate.Subject)"
+          if ($s.Status -ne 'Valid') { throw 'Le programme n''est pas signé correctement.' }
+
+      - name: Construire l'installateur (NSIS)
+        working-directory: atelier-pdf-desktop
+        run: |
+          choco install nsis -y --no-progress | Out-Null
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /V2 "/DVERSION=${{ steps.v.outputs.version }}" build\installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis a échoué ($LASTEXITCODE)" }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Move-Item "dist\Atelier-PDF-Setup-${{ steps.v.outputs.version }}.exe" out\
+
+      - name: Déposer l'installateur à signer
+        if: env.SIGN == 'true'
+        id: setup
+        uses: actions/upload-artifact@v4
+        with:
+          name: installateur-a-signer
+          path: atelier-pdf-desktop/out/
+          if-no-files-found: error
+
+      - name: Signer l'installateur (SignPath)
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: atelier-pdf
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installateur
+          github-artifact-id: ${{ steps.setup.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 86400
+          output-artifact-directory: atelier-pdf-desktop/out-signe
+
+      - name: Rassembler le résultat
+        run: |
+          $dir = if ($env:SIGN -eq 'true') { 'atelier-pdf-desktop/out-signe' } else { 'atelier-pdf-desktop/out' }
+          New-Item -ItemType Directory -Force resultat | Out-Null
+          Copy-Item "$dir/Atelier-PDF-Setup-${{ steps.v.outputs.version }}.exe" resultat/
+          $exe = "resultat/Atelier-PDF-Setup-${{ steps.v.outputs.version }}.exe"
+          $s = Get-AuthenticodeSignature $exe
+          Write-Host "Signature de l'installateur : $($s.Status)"
+          if ($env:SIGN -eq 'true' -and $s.Status -ne 'Valid') { throw 'L''installateur n''est pas signé correctement.' }
+          $h = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          "$h  Atelier-PDF-Setup-${{ steps.v.outputs.version }}.exe" | Out-File -Encoding ascii resultat/SHA256SUMS.txt
+          "${{ github.sha }}" | Out-File -Encoding ascii resultat/commit.txt
+          Get-Content resultat/SHA256SUMS.txt
+
+      - name: Publier l'installateur
+        uses: actions/upload-artifact@v4
+        with:
+          name: Atelier-PDF-Setup-${{ steps.v.outputs.version }}${{ env.SIGN == 'true' && '-signe' || '-non-signe' }}
+          path: resultat/
+          if-no-files-found: error
+          retention-days: 30
