@@ -25,7 +25,7 @@ Ce fichier est lu au début de chaque session. Il résume tout ce qu'il faut sav
 | `atelier-pdf-desktop/` | Application Windows (Electron 44). `prepare.js` copie l'application web dans `app/`. |
 | `atelier-pdf-android/` | Application Android (Capacitor 8). `prepare.js` copie l'application web dans `www/`. Identifiant `fr.atelierpdf.app`. |
 | `.github/workflows/android.yml` | Construit l'APK **non signé** à chaque envoi sur `main` et le dépose sur la branche `builds`. |
-| `.github/workflows/windows.yml` | « Installateur Windows » : construit sur une machine Windows de GitHub l'installateur NSIS (artefact, non signé tant que SignPath n'est pas configuré ; signé si lancé à la main avec « signer ») **et** le paquet Microsoft Store `.appx` (artefact). Le nom du flux est le même que l'ancien `installateur.yml` de la branche `installateur-windows` : utiliser `gh run list --workflow windows.yml`. |
+| `.github/workflows/windows.yml` | « Installateur Windows » : construit sur une machine Windows de GitHub l'installateur NSIS (artefact, non signé tant que SignPath n'est pas configuré ; signé si lancé à la main avec « signer ») **et** le paquet Microsoft Store `.appx` (artefact, prêt à déposer dans Partner Center). Le nom du flux est le même que l'ancien `installateur.yml` de la branche `installateur-windows` : utiliser `gh run list --workflow windows.yml`. |
 
 Branches : `main` (sources), `builds` (APK non signé + `apksigner.jar`, écrasée par le flux Android), `installateur-windows` (ancien moyen de transfert de l'installateur depuis le cloud ; inutile quand on construit sur le PC).
 
@@ -58,7 +58,7 @@ Branches : `main` (sources), `builds` (APK non signé + `apksigner.jar`, écras�
 
 - Même code que la version Windows, empaqueté en `.appx` par `electron-builder --win appx` (`npm run store`) ; c'est Microsoft qui signe le paquet publié (plus d'alerte antivirus/SmartScreen).
 - `process.windowsStore` est vrai dans le paquet Store : la mise à jour intégrée y est **désactivée** (le Store s'en charge ; aucune connexion à internet), et le menu « Rechercher des mises à jour » disparaît.
-- Identité du produit (Partner Center › Identité du produit) : `build.appx` de `package.json` contient une identité **de test** ; le flux GitHub la remplace par les variables du dépôt `STORE_IDENTITY_NAME`, `STORE_PUBLISHER`, `STORE_PUBLISHER_NAME`. Logos du Store : `build/appx/`.
+- Produit réservé le 2026-11-27 sous le nom **« Atelier PDF Libre »** (« Atelier PDF » était déjà pris), Store ID `9NR70BZC2VD7`, à soumettre avant fin février 2027 sinon le nom est perdu. Identité (publique) dans `build.appx` de `package.json` : `MrTeliot38.AtelierPDFLibre`, `CN=C96CF856-EF4F-4977-A545-87D838867EC7`, éditeur affiché `MrTeliot38`. Le nom affiché du paquet doit rester « Atelier PDF Libre ». Logos du Store : `build/appx/`.
 - Version du paquet = version de l'application + « .0 » (exigé par le Store).
 
 ### Android (`atelier-pdf-android/`)

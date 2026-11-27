@@ -81,11 +81,11 @@
       }
     ],
     "appx": {
-      "identityName": "AtelierPDF.Test",
-      "publisher": "CN=AtelierPDF-Test",
-      "publisherDisplayName": "Atelier PDF",
+      "identityName": "MrTeliot38.AtelierPDFLibre",
+      "publisher": "CN=C96CF856-EF4F-4977-A545-87D838867EC7",
+      "publisherDisplayName": "MrTeliot38",
       "applicationId": "AtelierPDF",
-      "displayName": "Atelier PDF",
+      "displayName": "Atelier PDF Libre",
       "backgroundColor": "transparent",
       "languages": [
         "fr-FR"
