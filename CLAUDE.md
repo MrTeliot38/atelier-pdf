@@ -139,7 +139,7 @@ Correctif → Z+1 ; nouvelle fonction → Y+1.
 - Version Play Store (voir ci-dessus).
 - Vérification automatique des mises à jour activée par défaut.
 - Mode « Paragraphe » : conserver les retours à la ligne d'origine (aujourd'hui des lignes centrées, comme des horaires, fusionnent en un seul paragraphe).
-- Signature de l'installateur Windows : demande SignPath Foundation envoyée le 2026-11-27 (en attente ; README « Code signing policy », modèles `.signpath/`). Repli payant possible : Certum Open Source (~69 €/an, au nom de Kevin, signature sur carte à puce). Azure Artifact Signing n'est pas ouvert aux particuliers en France.
+- Signature de l'installateur Windows : SignPath Foundation a **refusé** le 2026-11-28 (manque de visibilité publique : étoiles, forks, articles, discussions) ; nouvelle demande possible quand le projet sera plus connu (README « Code signing policy » et modèles `.signpath/` déjà prêts). Solution retenue en attendant : la version Microsoft Store, signée par Microsoft. Repli payant : Certum Open Source (~69 €/an, au nom de Kevin, signature sur carte à puce). Azure Artifact Signing n'est pas ouvert aux particuliers en France.
 
 ## Pièges connus
 
