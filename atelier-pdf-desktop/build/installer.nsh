@@ -1,4 +1,4 @@
-; Ajouts pour l'installateur fabriqué par « npm run dist » (electron-builder) :
+﻿; Ajouts pour l'installateur fabriqué par « npm run dist » (electron-builder) :
 ; « Ouvrir avec », inscription dans « Applications par défaut » de Windows.
 !macro customInstall
   WriteRegStr HKCU "Software\Classes\AtelierPDF.Document" "" "Document PDF"

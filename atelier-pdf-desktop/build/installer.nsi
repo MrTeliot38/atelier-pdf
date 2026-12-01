@@ -1,4 +1,4 @@
-; Installateur Windows d'Atelier PDF (NSIS)
+﻿; Installateur Windows d'Atelier PDF (NSIS)
 ; Installe pour l'utilisateur courant, sans droits administrateur.
 ; Si Atelier PDF est déjà installé, l'installateur se comporte comme une MISE À JOUR :
 ; même dossier, une seule fenêtre, raccourcis et réglages conservés, relance automatique.
