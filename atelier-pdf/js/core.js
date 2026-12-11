@@ -10,6 +10,8 @@ export const PDFJS_OPTS = {
   cMapUrl: new URL('../vendor/pdfjs/cmaps/', import.meta.url).href,
   cMapPacked: true,
   standardFontDataUrl: new URL('../vendor/pdfjs/standard_fonts/', import.meta.url).href,
+  // décodeurs d'images : JBIG2 (scans noir et blanc), JPEG 2000, profils de couleur ; sans eux ces images restent blanches
+  wasmUrl: new URL('../vendor/pdfjs/wasm/', import.meta.url).href,
   fontExtraProperties: true,
   isEvalSupported: false,
 };
