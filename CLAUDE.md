@@ -147,3 +147,4 @@ Correctif → Z+1 ; nouvelle fonction → Y+1.
 - Oublier de changer le nom de cache de `sw.js` : les personnes ne reçoivent pas la nouvelle version web.
 - `electron-builder --win nsis` produit un autre installateur que le nôtre : toujours utiliser `build\installer.nsi`.
 - Polices ajoutées à la reconnaissance : chaque nouvelle famille peut « voler » des résultats aux autres. Vérifier sur l'ensemble des tests avant de garder.
+- `build/installer.nsi` et `installer.nsh` doivent garder leur **marque UTF-8 (BOM)** : sans elle, NSIS lit les accents de travers et Windows enregistre un chemin de désinstallateur introuvable (« DÃ©sinstaller »). Corrigé après la 1.14.3 : les personnes qui ont la 1.14.3 ou avant récupèrent le bon chemin en mettant à jour.
