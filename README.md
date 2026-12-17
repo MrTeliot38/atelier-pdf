@@ -39,7 +39,9 @@ Les documents restent sur l'appareil : Atelier PDF n'envoie aucun document, aucu
 
 La seule connexion possible est la **recherche de mises à jour** (versions Windows et Android) : elle interroge la page des versions de ce dépôt sur GitHub, uniquement quand la personne la demande, ou une fois par semaine si elle a activé cette option. Elle peut rester désactivée.
 
-La version **Microsoft Store** (« Atelier PDF Libre ») ne se connecte jamais à Internet : ses mises à jour sont faites par le Store. Aucune donnée n'est collectée ni transmise, par aucune version.
+Les versions **Microsoft Store** (« Atelier PDF Libre ») et **Google Play** ne se connectent jamais à Internet : leurs mises à jour sont faites par le magasin d'applications. Aucune donnée n'est collectée ni transmise, par aucune version.
+
+Politique de confidentialité complète : [CONFIDENTIALITE.md](CONFIDENTIALITE.md).
 
 ## Code signing policy
 
