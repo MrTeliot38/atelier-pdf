@@ -7,7 +7,9 @@ import { modal } from './ui.js';
 const desktop = window.atelierDesktop;
 const cap = window.Capacitor;
 const native = cap?.isNativePlatform?.() && cap.getPlatform?.() === 'android' ? cap.Plugins?.AtelierNative : null;
-export const updatesAvailable = !!(desktop?.updateCheck || native);
+// la version Google Play n'a pas de mise à jour intégrée (c'est le Play Store qui s'en charge) :
+// on le demande à Android au démarrage (initUpdates) avant d'afficher le menu
+export let updatesAvailable = !!desktop?.updateCheck;
 
 const AUTO_KEY = 'atelierpdf.updates.auto', LAST_KEY = 'atelierpdf.updates.last';
 const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
@@ -132,7 +134,11 @@ export function openUpdateDialog(prefetched) {
 }
 
 /** Au démarrage : vérification discrète si l'option est cochée et la dernière date de plus d'une semaine. */
-export function initUpdates() {
+export async function initUpdates() {
+  if (native) {
+    try { updatesAvailable = !!(await native.distribution()).updater; }
+    catch { updatesAvailable = typeof native.checkUpdate === 'function'; } // ancienne application Android sans cette fonction
+  }
   for (const el of document.querySelectorAll('[data-act="updates"]')) el.hidden = !updatesAvailable;
   if (!updatesAvailable || ls.get(AUTO_KEY) !== '1') return;
   const last = +ls.get(LAST_KEY) || 0;

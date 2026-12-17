@@ -663,8 +663,20 @@ public class AtelierNativePlugin extends Plugin {
         return r;
     }
 
+    /** Version GitHub (mise à jour intégrée) ou Google Play (mises à jour par le Play Store). */
+    @PluginMethod
+    public void distribution(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("updater", BuildConfig.UPDATER);
+        r.put("store", BuildConfig.UPDATER ? "github" : "play");
+        call.resolve(r);
+    }
+
+    private static final String PLAY_UPDATES = "Les mises à jour sont faites par Google Play.";
+
     @PluginMethod
     public void checkUpdate(PluginCall call) {
+        if (!BuildConfig.UPDATER) { call.reject(PLAY_UPDATES); return; }
         new Thread(() -> {
             try {
                 JSObject rel = fetchLatest();
@@ -703,6 +715,7 @@ public class AtelierNativePlugin extends Plugin {
 
     @PluginMethod
     public void installUpdate(PluginCall call) {
+        if (!BuildConfig.UPDATER) { call.reject(PLAY_UPDATES); return; }
         if (downloading) { call.reject("Téléchargement déjà en cours"); return; }
         downloading = true;
         new Thread(() -> {

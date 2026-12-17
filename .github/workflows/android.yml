@@ -1,6 +1,7 @@
 # Construit l'APK Android d'Atelier PDF avec les outils officiels d'Android.
 # Résultat : branche « builds » (APK aligné, non signé — la signature se fait hors de GitHub,
-# avec une clé qui ne doit jamais être publiée).
+# avec une clé qui ne doit jamais être publiée), plus le paquet .aab non signé de la version Google Play
+# (sans mise à jour intégrée), à signer avec la même clé.
 name: APK Android
 
 on:
@@ -41,11 +42,11 @@ jobs:
           node prepare.js
           npx cap sync android
 
-      - name: Construire l'APK
+      - name: Construire l'APK (GitHub) et le paquet Google Play
         working-directory: atelier-pdf-android/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          ./gradlew assembleGithubRelease bundlePlayRelease --no-daemon --stacktrace
 
       - name: Aligner l'APK et joindre l'outil de signature officiel
         run: |
@@ -53,8 +54,9 @@ jobs:
           echo "build-tools : $BT"
           mkdir -p out
           VERSION=$(node -p "require('./atelier-pdf-android/package.json').version")
-          "$BT/zipalign" -p -f 4 atelier-pdf-android/android/app/build/outputs/apk/release/app-release-unsigned.apk "out/Atelier-PDF-$VERSION-non-signe.apk"
+          "$BT/zipalign" -p -f 4 atelier-pdf-android/android/app/build/outputs/apk/github/release/app-github-release-unsigned.apk "out/Atelier-PDF-$VERSION-non-signe.apk"
           "$BT/zipalign" -c -p 4 "out/Atelier-PDF-$VERSION-non-signe.apk"
+          cp atelier-pdf-android/android/app/build/outputs/bundle/playRelease/app-play-release.aab "out/Atelier-PDF-$VERSION-play-non-signe.aab"
           cp "$BT/lib/apksigner.jar" out/
           basename "$BT" > out/build-tools-version.txt
           (cd out && sha256sum * > SHA256SUMS.txt)

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Version GitHub uniquement : la mise à jour intégrée transmet l'APK téléchargé à l'installateur d'Android.
+     La version Google Play n'a pas cette permission (c'est Google Play qui met l'application à jour). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+</manifest>

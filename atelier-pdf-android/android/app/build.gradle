@@ -21,6 +21,24 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    buildFeatures {
+        buildConfig = true
+    }
+    // Deux distributions du même code :
+    //  - github : APK publié sur GitHub, avec la mise à jour intégrée (sur demande) ;
+    //  - play : paquet .aab pour Google Play, sans mise à jour intégrée ni permission d'installer
+    //    des applications (c'est Google Play qui met l'application à jour).
+    flavorDimensions = ["distribution"]
+    productFlavors {
+        github {
+            dimension "distribution"
+            buildConfigField "boolean", "UPDATER", "true"
+        }
+        play {
+            dimension "distribution"
+            buildConfigField "boolean", "UPDATER", "false"
+        }
+    }
     buildTypes {
         release {
             // l'APK est signé après la construction (clé conservée hors du dépôt public)
