@@ -24,7 +24,7 @@ Ce fichier est lu au début de chaque session. Il résume tout ce qu'il faut sav
 | `atelier-pdf/` | L'application web (cœur commun). Modules ES sans outil de construction : on modifie les fichiers et c'est tout. |
 | `atelier-pdf-desktop/` | Application Windows (Electron 44). `prepare.js` copie l'application web dans `app/`. |
 | `atelier-pdf-android/` | Application Android (Capacitor 8). `prepare.js` copie l'application web dans `www/`. Identifiant `fr.atelierpdf.app`. |
-| `.github/workflows/android.yml` | Construit l'APK **non signé** à chaque envoi sur `main` et le dépose sur la branche `builds`. |
+| `.github/workflows/android.yml` | Construit à chaque envoi sur `main` l'APK **non signé** (variante `github`) et le paquet Google Play `.aab` **non signé** (variante `play`), et les dépose sur la branche `builds`. |
 | `.github/workflows/windows.yml` | « Installateur Windows » : construit sur une machine Windows de GitHub l'installateur NSIS (artefact, non signé tant que SignPath n'est pas configuré ; signé si lancé à la main avec « signer ») **et** le paquet Microsoft Store `.appx` (artefact, prêt à déposer dans Partner Center). Le nom du flux est le même que l'ancien `installateur.yml` de la branche `installateur-windows` : utiliser `gh run list --workflow windows.yml`. |
 
 Branches : `main` (sources), `builds` (APK non signé + `apksigner.jar`, écrasée par le flux Android), `installateur-windows` (ancien moyen de transfert de l'installateur depuis le cloud ; inutile quand on construit sur le PC).
@@ -131,12 +131,12 @@ Correctif → Z+1 ; nouvelle fonction → Y+1.
 
 - Le nom de package `fr.atelierpdf.app` est **enregistré et validé** dans l'Android Developer Console (compte « distribution complète », vérification des développeurs Android imposée par Google à partir de 2026-2027), avec la clé ci-dessus. Ne jamais changer de clé ni de nom de package.
 - Play Protect peut encore signaler l'APK comme suspect, surtout à cause de l'installateur de mise à jour intégré (REQUEST_INSTALL_PACKAGES).
-- **Play Store : pas encore lancé.** Il faudrait un compte Google Play Console séparé (25 $), un test fermé de 12 testeurs pendant 14 jours, une variante sans installateur intégré ni REQUEST_INSTALL_PACKAGES (le Play Store interdit l'auto-mise à jour), un `.aab` signé avec la même clé, une fiche (textes, icône, captures, politique de confidentialité, formulaire « sécurité des données », classification).
+- **Play Store : en préparation.** Compte Play Console « MrTeliot38 » (personnel, ID 8335701194732716105) payé ; statut déclaré « non professionnel » le 2026-12-17 (nom légal, pays et e-mail développeur affichés aux utilisateurs de l'UE, avec l'accord de Kevin). En attente au 2026-12-17 : validation d'identité par Google, validation de l'appareil Android (appli « Play Console » sur le téléphone), puis du numéro de téléphone. Ensuite : créer l'application, test fermé obligatoire (12 testeurs pendant 14 jours), puis demande de publication.
+- **Deux variantes Android** (`productFlavors` dans `android/app/build.gradle`) : `github` (APK publié sur GitHub, mise à jour intégrée, REQUEST_INSTALL_PACKAGES dans `src/github/AndroidManifest.xml`) et `play` (`.aab` pour Google Play, `BuildConfig.UPDATER = false` : pas de mise à jour intégrée, menu masqué via `AtelierNative.distribution()`). Le `.aab` se signe avec la même clé : `jarsigner -keystore "$CLE\atelier-pdf.jks" -storepass:file "$CLE\mot-de-passe.txt" -sigalg SHA256withRSA -digestalg SHA-256 -signedjar Atelier-PDF-X.Y.Z-play.aab Atelier-PDF-X.Y.Z-play-non-signe.aab atelierpdf`, puis vérifier l'empreinte avec `keytool -printcert -jarfile`.
+- Politique de confidentialité : `CONFIDENTIALITE.md` (adresse demandée par Google). Fiche, captures (formulaire fictif), icône et bannière préparées dans `%USERPROFILE%\Downloads\Atelier PDF - Play Store\`.
 
 ## Idées proposées, non décidées (demander à Kevin avant de faire)
 
-- Retirer l'installateur de mise à jour intégré sur Android (moins d'alertes Play Protect, obligatoire pour le Play Store).
-- Version Play Store (voir ci-dessus).
 - Vérification automatique des mises à jour activée par défaut.
 - Mode « Paragraphe » : conserver les retours à la ligne d'origine (aujourd'hui des lignes centrées, comme des horaires, fusionnent en un seul paragraphe).
 - Signature de l'installateur Windows : SignPath Foundation a **refusé** le 2026-11-28 (manque de visibilité publique : étoiles, forks, articles, discussions) ; nouvelle demande possible quand le projet sera plus connu (README « Code signing policy » et modèles `.signpath/` déjà prêts). Solution retenue en attendant : la version Microsoft Store, signée par Microsoft. Repli payant : Certum Open Source (~69 €/an, au nom de Kevin, signature sur carte à puce). Azure Artifact Signing n'est pas ouvert aux particuliers en France.
