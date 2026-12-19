@@ -10,6 +10,7 @@ Dernière version : **[page des versions](https://github.com/MrTeliot38/atelier-
 
 - **Windows** : `Atelier-PDF-Setup-x.y.z.exe` (installation sans droits administrateur, désinstallation par « Applications installées » de Windows)
 - **Android** : `Atelier-PDF-x.y.z.apk`
+- **iPad, iPhone, Mac, Linux, Chromebook** : la version web, **https://mrteliot38.github.io/atelier-pdf/**. Elle s'installe depuis le navigateur (sur iPad et iPhone : Safari › Partager › « Sur l'écran d'accueil ») et fonctionne ensuite **hors connexion**. Les documents restent sur l'appareil : rien n'est envoyé à GitHub.
 
 ## Ce que fait Atelier PDF
 
