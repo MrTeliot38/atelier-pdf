@@ -1,0 +1,47 @@
+# Publie la version web d'Atelier PDF sur GitHub Pages : https://mrteliot38.github.io/atelier-pdf/
+# Elle s'installe depuis le navigateur (iPad : Safari › Partager › « Sur l'écran d'accueil »)
+# et fonctionne ensuite hors connexion grâce au service worker (sw.js).
+# Les documents ne quittent jamais l'appareil : GitHub ne sert que les fichiers de l'application.
+name: Version web
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'atelier-pdf/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Préparer le site (sans les fichiers réservés à l'ordinateur)
+        run: |
+          mkdir site
+          cp -r atelier-pdf/. site/
+          rm -f site/lancer-en-local.bat site/LISEZ-MOI.md
+          touch site/.nojekyll
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
