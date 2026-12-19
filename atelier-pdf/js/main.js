@@ -567,6 +567,16 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !isA
       });
     });
   }).catch(err => console.warn('Service worker', err));
+  // Prévenir une fois quand tout est téléchargé : on peut alors couper le réseau.
+  // (Sur iPad/iPhone, l'icône de l'écran d'accueil a sa propre mémoire : le message y apparaît à son tour.)
+  navigator.serviceWorker.ready.then(async () => {
+    try {
+      if (localStorage.getItem('atelier-offline-ready')) return;
+      if (!(await caches.match('index.html'))) return;
+      localStorage.setItem('atelier-offline-ready', '1');
+      toast('Atelier PDF est prêt hors connexion : il fonctionnera même sans réseau.', { duration: 8000 });
+    } catch { /* stockage indisponible (navigation privée) : pas de message */ }
+  });
 }
 
 window.__atelier = { state, findObject }; // utile pour le débogage
