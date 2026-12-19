@@ -1,0 +1,4 @@
+25596aee6b9a6325410eb050ace9548f9e63d4969d1d129a8b7c02431af4fed2  Atelier-PDF-1.14.4-non-signe.apk
+5d94ffed260a5c1c6ac75f0b2cb11732494111208dd4c40e387483b56d42379d  Atelier-PDF-1.14.4-play-non-signe.aab
+2defad215d7ff52968a409cde528cdaef7918b115e276b8e3378ca7a178e4180  apksigner.jar
+112e226d3aed2c7a556bcee9695e60cb304a63596ff513f619308db5c5c62b67  build-tools-version.txt
