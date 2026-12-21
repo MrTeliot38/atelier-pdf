@@ -1,6 +1,6 @@
 // Fabrication du PDF final, impression des pages choisies, export en images
 import { arrowHead } from './viewer.js';
-import { savedToast, state, emit, PDFLib, fontkit, pdfjsLib, PDFJS_OPTS, h, toast, downloadBlob, layoutText, ASC, pdfColor, mul, inv, sanitize, sleep, fmtPages, STD_FONTS, customVariant, variantKey } from './core.js';
+import { savedToast, state, emit, PDFLib, fontkit, pdfjsLib, PDFJS_OPTS, h, toast, downloadBlob, layoutText, ASC, pdfColor, mul, inv, sanitize, sleep, fmtPages, STD_FONTS, customVariant, variantKey, fakeSemiStroke } from './core.js';
 import { modal, pagePicker, summaryText } from './ui.js';
 import { facesFromBytes } from './fontnames.js';
 import { thumbFor } from './pagesPanel.js';
@@ -186,12 +186,19 @@ async function drawObjects(out, pg, p, view, fontCache, imgCache) {
       if (o.bg) pg.drawRectangle({ x: o.x - 4, y: H - o.y - o.h - 4, width: o.w + 8, height: o.h + 8, color: pdfColor(o.bg), borderWidth: 0 });
       const font = await getFont(out, o, fontCache);
       const { lines, widths } = layoutText(o);
+      // semi-gras simulé : texte rempli ET contouré (le texte reste du vrai texte, sélectionnable)
+      const stroke = fakeSemiStroke(o);
+      if (stroke) {
+        pg.pushOperators(pushGraphicsState(), PDFLib.setLineWidth(stroke), PDFLib.setLineJoin(PDFLib.LineJoinStyle.Round),
+          PDFLib.setStrokingColor(pdfColor(o.color)), PDFLib.setTextRenderingMode(PDFLib.TextRenderingMode.FillAndOutline));
+      }
       lines.forEach((ln, i) => {
         if (!ln) return;
         const x = o.align === 'center' ? o.x + (o.w - widths[i]) / 2 : o.align === 'right' ? o.x + o.w - widths[i] : o.x;
         const base = o.y + o.size * ASC + i * o.size * o.lineHeight;
         pg.drawText(sanitize(ln, font), { x, y: H - base, size: o.size, font, color: pdfColor(o.color) });
       });
+      if (stroke) pg.pushOperators(popGraphicsState());
     } else if (o.type === 'image') {
       const img = await getImage(out, o.asset, imgCache);
       pg.drawImage(img, L(o));

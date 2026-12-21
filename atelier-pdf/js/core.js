@@ -38,7 +38,7 @@ export const state = {
   // annotations : forme choisie, couleur, épaisseur, texte du tampon
   annot: { kind: 'arrow', color: '#c2362f', width: 2.5, stamp: 'LU ET APPROUVÉ' },
   pendingSignature: null, // { asset, w, h, target? }
-  textDefaults: { font: 'helvetica', size: 11, color: '#111111', bold: false, italic: false, align: 'left', lineHeight: 1.2 },
+  textDefaults: { font: 'helvetica', size: 11, color: '#111111', bold: false, semi: false, italic: false, align: 'left', lineHeight: 1.2 },
   autoFont: (() => { try { return localStorage.getItem('atelierpdf.autoFont') !== '0'; } catch { return true; } })(), // texte ajouté : police du document
 };
 
@@ -197,10 +197,26 @@ export async function initFonts() {
 }
 export const variantKey = o => (o.bold && o.italic) ? 'bi' : o.bold ? 'b' : o.italic ? 'i' : 'r';
 const FALLBACK = { r: ['r', 'b', 'i', 'bi'], b: ['b', 'r'], i: ['i', 'r'], bi: ['bi', 'b', 'i', 'r'] };
+/** Semi-gras demandé (le gras l'emporte s'il est aussi coché). */
+export const isSemi = o => !!o.semi && !o.bold;
 /** Variante réellement disponible d'une police ajoutée (le gras ou l'italique peuvent manquer). */
 export function customVariant(o) {
   const f = state.fonts.get(o.font); if (!f) return null;
+  // semi-gras : la vraie graisse intermédiaire (« SemiBold », « Medium ») si la police l'a
+  if (isSemi(o)) { const s = o.italic ? 'si' : 's'; if (f.variants[s]) return s; }
   return FALLBACK[variantKey(o)].find(k => f.variants[k]) || Object.keys(f.variants)[0];
+}
+/**
+ * Semi-gras simulé, quand la police n'a pas de graisse intermédiaire : le texte normal est
+ * épaissi d'un léger contour, de la même façon à l'écran et dans le PDF. Renvoie l'épaisseur
+ * du contour en points (0 si rien à simuler).
+ */
+export const SEMI_STROKE = 0.025; // fraction de la taille du texte
+export function fakeSemiStroke(o) {
+  if (!isSemi(o)) return 0;
+  const f = !STD_FONTS[o.font] && state.fonts.get(o.font);
+  if (f && customVariant(o)?.startsWith('s')) return 0;
+  return o.size * SEMI_STROKE;
 }
 export function hasVariant(fontId, vk) {
   if (STD_FONTS[fontId]) return true;
@@ -220,9 +236,9 @@ export function cssFamily(o) {
 export function cssWeightStyle(o) {
   if (STD_FONTS[o.font] || !state.fonts.get(o.font)) return { weight: o.bold ? 700 : 400, style: o.italic ? 'italic' : 'normal' };
   const vk = customVariant(o);
-  return { weight: vk.includes('b') ? 700 : 400, style: vk.includes('i') ? 'italic' : 'normal' };
+  return { weight: vk.includes('b') ? 700 : vk.startsWith('s') ? 600 : 400, style: vk.includes('i') ? 'italic' : 'normal' };
 }
-/** Enregistre une famille de polices : variants = { r, b, i, bi } (octets des fichiers). */
+/** Enregistre une famille de polices : variants = { r, b, i, bi } (octets des fichiers), plus { s, si } si semi-gras. */
 export async function registerFontFamily(name, variants, source = 'import') {
   const first = variants.r || variants.b || variants.i || variants.bi;
   const id = 'f' + Math.abs(hashBytes(first) ^ hashStr(name)).toString(36);
@@ -234,7 +250,7 @@ export async function registerFontFamily(name, variants, source = 'import') {
     let pf;
     try { pf = await metric.doc.embedFont(bytes, { subset: false }); }
     catch (e) { console.warn('Police illisible', name, vk, e); continue; }
-    const face = new FontFace(family, bytes, { weight: vk.includes('b') ? '700' : '400', style: vk.includes('i') ? 'italic' : 'normal' });
+    const face = new FontFace(family, bytes, { weight: vk.includes('b') ? '700' : vk.startsWith('s') ? '600' : '400', style: vk.includes('i') ? 'italic' : 'normal' });
     await face.load(); document.fonts.add(face);
     metric.fonts.set('custom:' + id + ':' + vk, pf);
     entry.variants[vk] = bytes;

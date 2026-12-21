@@ -1,6 +1,6 @@
 // Outils et interactions sur les pages : sélection, déplacement, texte, coches, masques, signatures
 import { state, on, emit, h, $, uid, clamp, commit, undo, findObject, pageById, ASC, toast, svgIcon, ICONS, STD_FONTS, cssFamily, cssWeightStyle } from './core.js';
-import { getSlot, pagePoint, renderObjects, slots, pagesEl, mat, pageOfElement, isNear, currentPageObj, scrollToPage, shapeSvg } from './viewer.js';
+import { getSlot, pagePoint, renderObjects, slots, pagesEl, mat, pageOfElement, isNear, currentPageObj, scrollToPage, shapeSvg, editorSemi } from './viewer.js';
 import { getBlocks, runOcr, sampleColors, looksBold } from './textdetect.js';
 import { matchSystemFont, loadSystemFamily } from './systemfonts.js';
 import { guessFont, MATCH_THRESHOLD, fontIdForGuess } from './fontmatch.js';
@@ -501,6 +501,7 @@ function matchDocumentFont(page, o, x, y) {
       // en cours de saisie : on change seulement l'apparence de la zone (la recréer ferait perdre le curseur)
       const ws = cssWeightStyle(f.obj);
       ta.style.font = `${ws.style} ${ws.weight} ${f.obj.size * state.zoom}px/${f.obj.lineHeight} ${cssFamily(f.obj)}`;
+      editorSemi(ta, f.obj);
     } else { renderObjects(f.page.id); emit('object-updated', o.id); }
   });
 }

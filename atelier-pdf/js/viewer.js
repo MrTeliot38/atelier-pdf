@@ -1,5 +1,5 @@
 // Affichage des pages, des objets ajoutés et des champs de formulaire
-import { state, on, emit, h, $, clamp, pdfjsLib, layoutText, textBoxHeight, cssFamily, cssWeightStyle, ASC, undo, redo, svgIcon, ICONS, commit, pageById } from './core.js';
+import { state, on, emit, h, $, clamp, pdfjsLib, layoutText, textBoxHeight, cssFamily, cssWeightStyle, fakeSemiStroke, ASC, undo, redo, svgIcon, ICONS, commit, pageById } from './core.js';
 
 const pagesEl = $('#pages');
 const mat = $('#mat');
@@ -394,6 +394,8 @@ function textSvg(o, lines, widths) {
     const ws = cssWeightStyle(o);
     t.style.fontWeight = ws.weight;
     t.style.fontStyle = ws.style;
+    const semi = fakeSemiStroke(o); // semi-gras simulé : léger contour, comme dans le PDF
+    if (semi) Object.assign(t.style, { stroke: 'currentColor', strokeWidth: semi + 'px', strokeLinejoin: 'round' });
     t.setAttribute('xml:space', 'preserve');
     t.textContent = ln;
     svg.append(t);
@@ -401,6 +403,11 @@ function textSvg(o, lines, widths) {
   return svg;
 }
 
+/** Semi-gras simulé dans la zone de saisie (même contour que le texte affiché). */
+export function editorSemi(ta, o, z = state.zoom) {
+  const w = fakeSemiStroke(o);
+  ta.style.webkitTextStroke = w ? `${w * z}px currentColor` : '';
+}
 function textEditor(o) {
   const z = state.zoom;
   const ta = h('textarea', { class: 'editor', spellcheck: 'true', lang: 'fr', 'aria-label': 'Texte' });
@@ -410,6 +417,7 @@ function textEditor(o) {
     font: `${cssWeightStyle(o).style} ${cssWeightStyle(o).weight} ${o.size * z}px/${o.lineHeight} ${cssFamily(o)}`,
     color: o.color, textAlign: o.align,
   });
+  editorSemi(ta, o, z);
   ta.addEventListener('input', () => { o.text = ta.value; autoGrow(ta); emit('text-input', o.id); });
   const startValue = o.text;
   ta.addEventListener('keydown', e => {

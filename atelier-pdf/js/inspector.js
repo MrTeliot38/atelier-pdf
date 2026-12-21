@@ -109,6 +109,15 @@ function toggle(label, on, onChange, disabled) {
   return h('button', { type: 'button', 'aria-pressed': !!on, disabled, title: label, onclick: e => { const v = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', v); onChange(v); } },
     label === 'Gras' ? h('b', {}, 'G') : h('i', { style: { fontFamily: 'Georgia, serif' } }, 'I'));
 }
+/** Choix de la graisse : Normal / Semi-gras / Gras (le semi-gras est simulé si la police n'en a pas). */
+function weightSeg(o, onPick, noBold) {
+  const cur = o.bold ? 'b' : o.semi ? 's' : 'r';
+  const opts = [{ v: 'r', l: 'Normal', w: 400 }, { v: 's', l: 'Semi-gras', w: 600 }, { v: 'b', l: 'Gras', w: 700, d: noBold && cur !== 'b' }];
+  const el = h('div', { class: 'seg weight-seg', role: 'radiogroup', 'aria-label': 'Graisse' });
+  for (const p of opts) el.append(h('button', { type: 'button', 'aria-pressed': p.v === cur, disabled: !!p.d, title: p.d ? 'Cette police n\'a pas de gras' : p.l, style: { fontWeight: p.w },
+    onclick: e => { const me = e.currentTarget; el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === me)); onPick({ bold: p.v === 'b', semi: p.v === 's' }); } }, p.l));
+  return el;
+}
 function swatches(colors, value, onPick) {
   const list = colors.includes(value) || !value ? colors : [...colors, value];
   const wrap = h('div', { class: 'swatches' });
@@ -238,8 +247,9 @@ function objectPanel(o, page) {
     if (pdfName && STD_FONTS[o.font] && !/^(arial|helvetica|times|courier)/i.test(pdfName.replace(/^[A-Z]{6}\+/, '')))
       out.push(h('p', { class: 'help' }, `Police d'origine : ${pdfName.replace(/^[A-Z]{6}\+/, '')}. ` + (systemFontsSupported() ? 'Elle n\'a pas été trouvée sur cet ordinateur : choisissez-en une proche ou importez-la.' : 'Importez-la pour un rendu identique.')));
     out.push(field('Taille', sizeInput(o.size, v => up({ size: v }))));
+    out.push(field('Graisse', weightSeg(o, v => up(v), !hasVariant(o.font, 'b') && !hasVariant(o.font, 'bi'))));
     out.push(field('Style', h('div', { class: 'row' },
-      h('div', { class: 'seg' }, toggle('Gras', o.bold, v => up({ bold: v }), !hasVariant(o.font, 'b') && !hasVariant(o.font, 'bi')), toggle('Italique', o.italic, v => up({ italic: v }), !hasVariant(o.font, 'i') && !hasVariant(o.font, 'bi'))),
+      h('div', { class: 'seg' }, toggle('Italique', o.italic, v => up({ italic: v }), !hasVariant(o.font, 'i') && !hasVariant(o.font, 'bi'))),
       seg([{ v: 'left', i: ICONS.alignL, t: 'Aligner à gauche' }, { v: 'center', i: ICONS.alignC, t: 'Centrer' }, { v: 'right', i: ICONS.alignR, t: 'Aligner à droite' }], o.align, v => up({ align: v }), 'Alignement'))));
     out.push(field('Majuscules et minuscules', caseButtons(o),
       h('p', { class: 'help' }, 'S\'applique au texte sélectionné pendant l\'écriture, sinon à tout le texte. Raccourci : Maj+F3.')));
@@ -407,6 +417,7 @@ function toolPanel(tool) {
       ...(F.mode !== 'mark' ? [
         field('Police', fontSelect(d.font, v => { d.font = v; render(true); })), autoFontRow(),
         field('Taille du texte', sizeInput(d.size, v => d.size = v)),
+        field('Graisse', weightSeg(d, v => Object.assign(d, v), !hasVariant(d.font, 'b') && !hasVariant(d.font, 'bi'))),
         field('Couleur', swatches(INK, d.color, c => { d.color = c; state.markColor = c; render(true); }))] : []),
       ...(F.mode !== 'text' ? [
         field('Symbole des cases', markSeg(state.markKind, v => state.markKind = v)),
@@ -422,6 +433,7 @@ function toolPanel(tool) {
       h('p', { class: 'help' }, T('Cliquez', 'Touchez') + ' l\'endroit voulu et écrivez. Idéal pour remplir un formulaire qui n\'a pas de champs.'),
       field('Police', fontSelect(d.font, v => { d.font = v; render(true); })), autoFontRow(),
       field('Taille', sizeInput(d.size, v => d.size = v)),
+      field('Graisse', weightSeg(d, v => Object.assign(d, v), !hasVariant(d.font, 'b') && !hasVariant(d.font, 'bi'))),
       field('Couleur', swatches(INK, d.color, c => { d.color = c; render(true); })),
       h('div', { class: 'insp-actions' }, actionBtn(ICONS.calendar, 'Insérer la date du jour', () => insertTextAtCenter(todayFr()))),
     ];

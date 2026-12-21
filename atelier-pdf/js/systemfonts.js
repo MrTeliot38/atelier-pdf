@@ -49,8 +49,8 @@ export function listSystemFonts() {
   return loading;
 }
 
-/** Choisit regular / gras / italique / gras italique dans une famille. */
-function pickVariants(faces) {
+/** Choisit regular / gras / italique / gras italique (et, sur demande, semi-gras) dans une famille. */
+function pickVariants(faces, withSemi = false) {
   const best = (italic, target) => {
     const c = faces.filter(f => !!f.italic === italic);
     if (!c.length) return null;
@@ -62,6 +62,14 @@ function pickVariants(faces) {
   if (b && b !== r && b.weight >= 600) out.b = b;
   if (i && i !== r && i.weight < 600) out.i = i;
   if (bi && bi !== i && bi.weight >= 600) out.bi = bi;
+  if (withSemi) {
+    // graisse intermédiaire : SemiBold (600) de préférence, sinon Medium (500)
+    const semi = italic => faces.filter(f => !!f.italic === italic && f.weight >= 500 && f.weight <= 650)
+      .sort((a, b) => Math.abs(a.weight - 600) - Math.abs(b.weight - 600))[0];
+    const s = semi(false), si = semi(true);
+    if (s) out.s = s;
+    if (si) out.si = si;
+  }
   return out;
 }
 
@@ -94,7 +102,7 @@ export async function loadSystemFamily(name) {
   if (loaded.has(name)) return loaded.get(name);
   const fam = (await listSystemFonts()).find(f => f.name === name);
   if (!fam) throw new Error('Police introuvable : ' + name);
-  const picks = pickVariants(fam.faces);
+  const picks = pickVariants(fam.faces, true);
   const variants = {};
   for (const [vk, face] of Object.entries(picks)) {
     try { variants[vk] = await faceBytes(face); } catch (e) { console.warn(e); }
