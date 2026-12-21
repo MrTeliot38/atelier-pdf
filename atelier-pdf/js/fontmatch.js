@@ -35,7 +35,7 @@ export const REF = [
   { name: 'Century Schoolbook', file: 'C059', clone: 'C059' },
   { name: 'Arial Narrow', file: 'NimbusSansNarrow', clone: 'Nimbus Sans Narrow' },
   { name: 'Comic Sans MS', file: 'ComicNeue', clone: 'Comic Neue' },
-  { name: 'Franklin Gothic Book', file: 'LibreFranklin', clone: 'Libre Franklin', aka: ['Franklin Gothic Medium'] },
+  { name: 'Franklin Gothic Book', file: 'LibreFranklin', clone: 'Libre Franklin', aka: ['Franklin Gothic Medium', 'Franklin Gothic'] },
   { name: 'Open Sans', file: 'OpenSans', exact: true },
   { name: 'Roboto', file: 'Roboto', exact: true },
   { name: 'Montserrat', file: 'Montserrat', exact: true },
@@ -50,6 +50,29 @@ const refUrl = (f, vk) => new URL(`../vendor/fonts/ref/${f.file}-${vk}.ttf`, imp
 export const refLabel = f => f.exact ? f.name : `${f.clone} (≈ ${f.name})`;
 const refNames = f => [f.name, f.clone, ...(f.aka || [])].filter(Boolean).map(n => n.toLowerCase());
 const REF_NAMES = new Set(REF.flatMap(refNames));
+
+/**
+ * Police fournie correspondant au nom d'une police de PDF (texte natif) : « ABCDEF+Calibri-Bold » → Calibri,
+ * « ArialNarrow » → Arial Narrow, « TimesNewRomanPS-BoldMT » → Times New Roman, « BookAntiqua » → Palatino.
+ * Le nom suffit alors : inutile de comparer les images. null si le nom ne correspond à aucune police fournie
+ * (ou désigne une variante trop différente, comme Arial Black).
+ */
+const STYLE_WORDS = /(regular|roman|book|normal|light|semilight|semibold|demibold|demi|medium|bold|italic|oblique|it|bd)+$/;
+const nrm = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+export function refForPdfName(pdfName) {
+  const raw = (pdfName || '').replace(/^[A-Z]{6}\+/, '');
+  if (!raw) return null;
+  const strip = s => s.replace(/(psmt|mt|ps)$/, '');
+  const tries = new Set();
+  const full = strip(nrm(raw)), first = strip(nrm(raw.split(/[-,]/)[0]));
+  for (const s of [full, first]) { tries.add(s); tries.add(strip(s.replace(STYLE_WORDS, ''))); }
+  if (/narrow/i.test(raw) && /^(arial|helvetica)/i.test(raw)) tries.add('arialnarrow');
+  let best = null, bestLen = 0;
+  for (const f of REF) for (const n of refNames(f).map(nrm)) {
+    for (const t of tries) if (t === n && n.length > bestLen) { best = f; bestLen = n.length; }
+  }
+  return best;
+}
 
 // polices de symboles, d'icônes ou d'écritures non latines : inutile de les essayer
 const SKIP = /^ipa|^noto sans (cjk|mono cjk)|^wenquanyi|^droid sans fallback|symbol|wingdings|webdings|marlett|dings|emoji|mdl2|fluent|holomdl|ornament|bookshelf|outlook|mt extra|specialty|icons?$|barcode|code ?39|code ?128|cjk|gothic medium|mincho|ming|kai|song|hei|yahei|jhenghei|malgun|gulim|batang|dotum|meiryo|yu |nirmala|mangal|gautami|kartika|latha|raavi|shruti|tunga|vrinda|kalinga|leelawadee|iskoola|gadugi|ebrima|mongolian|myanmar|javanese|sinhala|tibetan|khmer|lao |thai|hebrew|arabic|urdu|devanagari|bengali|tamil|telugu|kannada|malayalam|gujarati|gurmukhi|ethiopic|georgian|armenian/i;
@@ -173,7 +196,8 @@ function inkMask(canvas) {
     if (darkInk ? lum[i] < t : lum[i] > t) { ink[i] = 1; colN[x]++; rowN[y]++; }
   }
   // cadrage : on écarte les lignes et colonnes de bord presque vides (poussières, bout de lettre voisine)
-  const minC = Math.max(1, H * 0.04), minR = Math.max(1, W * 0.01);
+  // (seuil plafonné : sur une ligne longue, le jambage d'un seul « p » n'est pas une poussière)
+  const minC = Math.max(1, H * 0.04), minR = Math.max(1, Math.min(W * 0.01, H * 0.04));
   let x0 = 0, x1 = W - 1, y0 = 0, y1 = H - 1;
   while (x0 < W && colN[x0] < minC) x0++;
   while (x1 > x0 && colN[x1] < minC) x1--;
@@ -227,10 +251,16 @@ const inkSum = a => { let s = 0; for (const v of a) s += v; return s; };
 const renderCanvas = document.createElement('canvas');
 renderCanvas.width = 1200; renderCanvas.height = 160;
 /** Dessine un texte et renvoie sa boîte d'encre (pour la comparer au scan). */
-function renderInk(text, css) {
+function renderInk(text, css, targetH = 0) {
   const ctx = renderCanvas.getContext('2d', { willReadFrequently: true });
   ctx.font = css;
-  const m = ctx.measureText(text);
+  let m = ctx.measureText(text);
+  // dessiné à la taille du scan puis seuillé comme lui : des traits d'épaisseur comparable
+  if (targetH) {
+    const f = targetH / Math.max(1, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent);
+    css = css.replace(/72px/, (72 * f).toFixed(2) + 'px');
+    ctx.font = css; m = ctx.measureText(text);
+  }
   const left = m.actualBoundingBoxLeft, right = m.actualBoundingBoxRight, asc = m.actualBoundingBoxAscent, desc = m.actualBoundingBoxDescent;
   const w = Math.ceil(left + right) + 4, hh = Math.ceil(asc + desc) + 4;
   if (w < 6 || hh < 6) return null;
@@ -239,6 +269,11 @@ function renderInk(text, css) {
   ctx.font = css; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, hh);
   ctx.fillStyle = '#000'; ctx.textBaseline = 'alphabetic';
   ctx.fillText(text, left + 2, asc + 2);
+  if (targetH) {
+    const img = ctx.getImageData(0, 0, w, hh), d = img.data;
+    for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = d[i] < 128 ? 0 : 255;
+    ctx.putImageData(img, 0, 0);
+  }
   return { canvas: renderCanvas, sx: 2, sy: 2, sw: Math.max(1, left + right), sh: Math.max(1, asc + desc), aspect: (left + right) / Math.max(1, asc + desc) };
 }
 
@@ -259,7 +294,21 @@ function pickSamples(block) {
     if (seen.has(w.text)) continue; seen.add(w.text);
     out.push(w); if (out.length >= 8) break;
   }
-  // peu de mots (date, numéro) ou texte natif : la ligne la plus longue en entier
+  // texte natif du PDF : la position exacte de chaque ligne est connue, pas celle des mots.
+  // Les lignes sont donc comparées en entier (jamais coupées : la coupure se ferait au jugé).
+  if (!words.length && block.lines.length && !block.lines.some(l => l.words)) {
+    const lines = block.lines.map(l => ({ l, text: (l.text || '').replace(/\p{Cc}/gu, '').replace(/\s+/g, ' ').trim() }))
+      .filter(x => (x.text.match(/[\p{L}\p{N}]/gu) || []).length >= 3 && x.l.w > 0)
+      .sort((a, b) => Math.min(70, b.text.length) - Math.min(70, a.text.length));
+    for (const { l, text } of lines.slice(0, 4)) {
+      // jusqu'au bas des jambages (p, g, q), sans atteindre les accents de la ligne suivante
+      const bottom = Math.max(l.bottom, (l.base ?? l.bottom) + l.size * 0.27);
+      out.push({ text, rect: { x: l.x - 1, y: l.top - 1, w: l.w + 2, h: bottom - l.top + 2 }, size: l.size, n: Math.min(40, (text.match(/[\p{L}\p{N}]/gu) || []).length),
+        line: true, adv: l.w, spaces: (text.match(/ /g) || []).length });
+    }
+    if (out.length) return out;
+  }
+  // peu de mots (date, numéro) : la ligne la plus longue en entier
   if (out.length < 3) {
     const line = [...block.lines].sort((a, b) => b.text.length - a.text.length)[0];
     let text = line.text.trim(), w = line.w;
@@ -272,6 +321,77 @@ function pickSamples(block) {
 const cache = new Map();
 
 /**
+ * Texte natif : la largeur d'avance de la ligne (somme des largeurs des lettres, donnée par le PDF) est exacte.
+ * Une police aux mêmes largeurs (la vraie, ou un équivalent « métrique » comme Carlito pour Calibri) donne 1 ;
+ * l'écart est vite pénalisé. Une ligne justifiée peut être plus large (espaces étirés) : tolérance sur les espaces.
+ * w72 : largeur d'avance du texte dessiné à 72 px.
+ */
+const ADV_FLOOR = 0.85; // une police aux largeurs différentes perd au plus 15 % de son score
+function advFit(r, w72) {
+  if (!r.adv || !r.size || !(w72 > 0)) return 1;
+  const want = w72 * r.size / 72;
+  let lr = Math.log(r.adv / want);
+  if (lr > 0) lr = Math.max(0, lr - Math.log(1 + r.spaces * r.size * 0.35 / want));
+  return Math.exp(-8 * Math.max(0, Math.abs(lr) - 0.01));
+}
+
+/**
+ * Découpe l'image d'une ligne (texte natif, texte connu) en morceaux de texte connu : chaque espace est cherchée
+ * sur l'image (colonne vide) près de sa position attendue ; seules les coupures sûres sont gardées, un morceau
+ * peut donc contenir plusieurs mots. null si rien de sûr : la ligne est alors comparée entière.
+ */
+function splitWords(mask, text) {
+  const W = mask.width, H = mask.height;
+  if (!text.includes(' ')) return null;
+  const d = mask.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+  const col = new Uint8Array(W);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4] < 128) col[x] = 1;
+  const all = [];
+  for (let x = 0, s = -1; x <= W; x++) {
+    if (x < W && !col[x]) { if (s < 0) s = x; }
+    else if (s >= 0) { all.push([s, x]); s = -1; }
+  }
+  // une espace est nettement plus large que les blancs entre lettres (en italique surtout, ceux-ci existent aussi)
+  const med = all.map(g => g[1] - g[0]).sort((a, b) => a - b)[Math.floor(all.length / 2)] || 0;
+  const gaps = all.filter(g => g[1] - g[0] >= Math.max(2, H * 0.06, med * 1.8));
+  // position attendue de chaque espace (proportions d'une police ordinaire, ramenées à la largeur de l'image)
+  const mctx = renderCanvas.getContext('2d', { willReadFrequently: true });
+  mctx.font = '72px "APref LiberationSans", sans-serif';
+  const total = mctx.measureText(text).width || 1, tol = 0.5 * W / text.length;
+  const cuts = [];
+  // l'estimation repart de la dernière espace trouvée : l'écart entre polices ne s'accumule pas le long de la ligne
+  let xa = 0, ia = 0;
+  for (let i = text.indexOf(' '); i >= 0; i = text.indexOf(' ', i + 1)) {
+    const rest = mctx.measureText(text.slice(ia)).width || 1;
+    const xe = xa + (W - xa) * (mctx.measureText(text.slice(ia, i)).width + mctx.measureText(' ').width / 2) / rest;
+    let best = null, bd = tol;
+    for (const g of gaps) { const dd = Math.abs((g[0] + g[1]) / 2 - xe); if (dd < bd) { bd = dd; best = g; } }
+    if (best && !cuts.some(c => c.g === best)) { cuts.push({ i, g: best }); xa = best[1]; ia = i + 1; }
+  }
+  if (!cuts.length) return null;
+  const out = [];
+  let x0 = 0, t0 = 0;
+  for (const c of [...cuts, { i: text.length, g: [W, W] }]) {
+    const t = text.slice(t0, c.i).trim(), x1 = c.g[0];
+    const signs = (t.match(/[\p{L}\p{N}]/gu) || []).length;
+    // un morceau dont la largeur ne suit pas celle du texte attendu est écarté (coupure douteuse)
+    const ratio = ((x1 - x0) / W) / (mctx.measureText(t).width / total);
+    if (signs >= 3 && t.length <= 30 && CLEAN.test(t.replace(/ /g, '')) && x1 - x0 > 4 && Math.abs(Math.log(ratio)) < 0.35) {
+      // recadrage en hauteur sur l'encre du morceau (l'image est déjà en noir et blanc)
+      let y0 = H, y1 = -1;
+      for (let y = 0; y < H; y++) for (let x = x0; x < x1; x++) if (d[(y * W + x) * 4] < 128) { if (y < y0) y0 = y; y1 = y; break; }
+      if (y1 - y0 >= 3) {
+        const scan = document.createElement('canvas'); scan.width = x1 - x0; scan.height = y1 - y0 + 1;
+        scan.getContext('2d').drawImage(mask, x0, y0, x1 - x0, y1 - y0 + 1, 0, 0, x1 - x0, y1 - y0 + 1);
+        out.push({ text: t, scan, n: signs });
+      }
+    }
+    x0 = c.g[1]; t0 = c.i + 1;
+  }
+  return out.length ? out : null;
+}
+
+/**
  * Renvoie les polices les plus proches, de la meilleure à la moins bonne :
  * [{ name, std?, ref?, fontId?, css, kind, bold, italic, score }]  (score entre 0 et 1)
  */
@@ -281,14 +401,31 @@ export async function guessFont(page, block, { budgetMs = 2500 } = {}) {
   if (cache.has(key)) return cache.get(key);
   try { await loadRefFonts(); } catch (e) { console.warn('Polices de référence indisponibles', e); }
   // images des mots, prêtes à comparer
-  const refs = [];
+  const refs = [], lineAdv = [], lineWords = [], lineScans = [];
+  const addRef = (scan, text, n, extra = {}) => {
+    const aspect = scan.width / scan.height, W = clamp(Math.round(GH * aspect), 6, extra.line ? 1100 : 700);
+    const g = grid(scan, 0, 0, scan.width, scan.height, W, GH);
+    // scan : les polices candidates seront dessinées à sa taille et seuillées comme lui (pas pour le texte natif, déjà net)
+    refs.push({ text, aspect, W, H: extra.native ? 0 : scan.height, g: blur(g, W, GH), ink: inkSum(g), weight: Math.sqrt(n), k: extra.approx ? 2.5 : 3.5, ...extra });
+  };
   for (const s of pickSamples(block)) {
     const scale = clamp(56 / Math.max(s.rect.h, 3), 2, 10);
     const scan = inkMask(await cropRaster(page, s.rect, scale));
     if (!scan) continue;
-    const aspect = scan.width / scan.height, W = clamp(Math.round(GH * aspect), 6, 700);
-    const g = grid(scan, 0, 0, scan.width, scan.height, W, GH);
-    refs.push({ text: s.text, aspect, W, g: blur(g, W, GH), ink: inkSum(g), weight: Math.sqrt(s.n), approx: s.approx, k: s.approx ? 2.5 : 3.5 });
+    if (s.line) {
+      // texte natif : la ligne est découpée en mots là où l'image montre les espaces
+      lineAdv.push({ adv: s.adv, size: s.size, spaces: s.spaces, text: s.text });
+      lineScans.push({ scan, text: s.text, n: s.n });
+      const ws = splitWords(scan, s.text);
+      if (ws) lineWords.push(...ws);
+    } else addRef(scan, s.text, s.n, { approx: s.approx });
+  }
+  // peu de mots (une date, une référence) : les lignes entières, plus sûres que deux ou trois mots courts
+  if (lineWords.length < 3) for (const l of lineScans) addRef(l.scan, l.text, l.n, { line: true, native: true });
+  const seenW = new Set();
+  if (lineWords.length >= 3) for (const w of lineWords.sort((a, b) => b.n - a.n)) {
+    if (seenW.has(w.text) || seenW.size >= 10) continue; seenW.add(w.text);
+    addRef(w.scan, w.text, w.n, { native: true });
   }
   if (!refs.length) return [];
   const t0 = performance.now();
@@ -315,7 +452,10 @@ export async function guessFont(page, block, { budgetMs = 2500 } = {}) {
         const u = lr < 0.45 ? Math.exp(-r.k * lr) * r.weight : 0;
         ub += u; return u;
       });
-      if (ub > 0) vars.push({ c, vk, css, ub: ub / wsum, ubs });
+      // texte natif : largeur d'avance des lignes entières (voir advFit)
+      let aw = 1;
+      if (lineAdv.length) aw = ADV_FLOOR + (1 - ADV_FLOOR) * lineAdv.reduce((t, l) => t + advFit(l, ctx.measureText(l.text).width), 0) / lineAdv.length;
+      if (ub > 0) vars.push({ c, vk, css, ub: ub * aw / wsum, ubs: ubs.map(u => u * aw), aw });
     }
     if (performance.now() - tick > 40) { await new Promise(r => setTimeout(r, 0)); tick = performance.now(); }
   }
@@ -340,7 +480,7 @@ export async function guessFont(page, block, { budgetMs = 2500 } = {}) {
     for (const [j, r] of refs.entries()) {
       rest -= v.ubs[j];
       if (v.ubs[j]) {
-        const ren = renderInk(r.text, v.css);
+        const ren = renderInk(r.text, v.css, r.H);
         if (ren) {
           const lr = Math.abs(Math.log(ren.aspect / r.aspect));
           const g = grid(ren.canvas, ren.sx, ren.sy, ren.sw, ren.sh, r.W, GH);
@@ -348,7 +488,7 @@ export async function guessFont(page, block, { budgetMs = 2500 } = {}) {
           // le scan épaissit les traits (encre, flou, seuillage) : seul un écart net d'épaisseur est pénalisé
           const li = Math.log(inkSum(g) / Math.max(1, r.ink));
           const thick = Math.exp(-2.2 * Math.max(0, Math.abs(li + 0.1) - 0.15));
-          tot += shape * Math.exp(-r.k * lr) * thick * r.weight;
+          tot += shape * Math.exp(-r.k * lr) * thick * v.aw * r.weight;
         }
       }
       // même parfaits, les mots restants ne suffiraient plus : inutile de continuer
@@ -377,6 +517,17 @@ export async function guessFont(page, block, { budgetMs = 2500 } = {}) {
   return out;
 }
 export const MATCH_THRESHOLD = 0.3;
+/**
+ * La première proposition est-elle sûre ? Oui si elle ressemble assez (seuil), ou si elle reste nettement en tête
+ * malgré un score faible (police très fine comme Courier New sur un scan flou : 0,19 contre 0,05 pour la suivante).
+ */
+export function confidentGuess(list) {
+  const g = list?.[0];
+  if (!g) return false;
+  if (g.score >= MATCH_THRESHOLD) return true;
+  const next = list.find(r => r.name !== g.name);
+  return (g.score >= 0.1 && (!next || g.score >= 2.5 * next.score)) || (g.score >= 0.2 && g.score >= 1.5 * next.score);
+}
 
 /* ---------- police utilisable pour une proposition ---------- */
 const bundled = new Map();

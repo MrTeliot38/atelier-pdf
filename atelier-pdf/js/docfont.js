@@ -2,7 +2,7 @@
 // reconnue sur l'image pour un scan. Le texte ajouté se fond ainsi dans la page.
 import { state, findObject, STD_FONTS } from './core.js';
 import { getLines, hasOcr, runOcr, makeBlock } from './textdetect.js';
-import { guessFont, MATCH_THRESHOLD, fontIdForGuess } from './fontmatch.js';
+import { guessFont, confidentGuess, fontIdForGuess, refForPdfName } from './fontmatch.js';
 import { matchSystemFont } from './systemfonts.js';
 
 const STD_NAME = /^(arial|helvetica|times|timesnewroman|courier|couriernew)/i;
@@ -38,12 +38,15 @@ async function styleOf(page, line) {
   const b = makeBlock([line]);
   if (!b.ocr && STD_FONTS[b.font]) {
     const base = (b.pdfName || '').replace(/^[A-Z]{6}\+/, '').replace(/[^a-z]/gi, '');
-    if (!base || STD_NAME.test(base)) return { font: b.font, italic: !!b.italic };
-    const sys = await matchSystemFont(b.pdfName);
+    const sys = base ? await matchSystemFont(b.pdfName) : null;
     if (sys) return { font: sys, italic: !!b.italic };
+    const ref = refForPdfName(b.pdfName);
+    if (ref) return { font: await fontIdForGuess({ name: ref.name, std: ref.std }), italic: !!b.italic };
+    if (!base || STD_NAME.test(base)) return { font: b.font, italic: !!b.italic };
   }
-  const g = (await guessFont(page, b, { budgetMs: 2500 }))[0];
-  if (!g || g.score < MATCH_THRESHOLD) return null;
+  const all = await guessFont(page, b, { budgetMs: 2500 });
+  if (!confidentGuess(all)) return null;
+  const g = all[0];
   return { font: await fontIdForGuess(g), italic: g.italic };
 }
 

@@ -3,7 +3,7 @@ import { state, on, emit, h, $, uid, clamp, commit, undo, findObject, pageById, 
 import { getSlot, pagePoint, renderObjects, slots, pagesEl, mat, pageOfElement, isNear, currentPageObj, scrollToPage, shapeSvg, editorSemi } from './viewer.js';
 import { getBlocks, runOcr, sampleColors, looksBold } from './textdetect.js';
 import { matchSystemFont, loadSystemFamily } from './systemfonts.js';
-import { guessFont, MATCH_THRESHOLD, fontIdForGuess } from './fontmatch.js';
+import { guessFont, confidentGuess, fontIdForGuess, refForPdfName } from './fontmatch.js';
 import { adoptDocumentFont } from './docfont.js';
 import { liftImage, renderImageLayer, findRegions } from './pageimages.js';
 import { textErasePatch } from './inpaint.js';
@@ -564,6 +564,7 @@ export async function fontFromGuess(g) {
   return { font: await fontIdForGuess(g), bold: g.bold, italic: g.italic };
 }
 const STD_NAME = /^(arial|helvetica|times|timesnewroman|courier|couriernew)/i;
+const STYLE_IN_NAME = /regular|roman|book|normal|light|medium|bold|black|heavy|semi|demi|italic|oblique/i;
 
 let editBusy = false;
 async function editBlock(page, b, el) {
@@ -622,7 +623,12 @@ export async function buildEditObject(page, b, { budgetMs = 2500, fontCache = nu
   let font = sysFont || b.font, bold = b.bold, italic = b.italic, guesses, recognized = false, compared;
   const pdfBase = (b.pdfName || '').replace(/^[A-Z]{6}\+/, '').replace(/[^a-z]/gi, '');
   const fkey = (b.pdfName || (b.ocr ? 'ocr' : b.font)) + '|' + Math.round(b.size) + '|' + !!b.bold;
+  // texte du PDF dont le nom de police est connu (Calibri, Garamond, Arial Narrow…) : la police fournie ou installée
+  const byName = !b.ocr && !sysFont && STD_FONTS[b.font] ? refForPdfName(b.pdfName) : null;
   if (fontCache && fontCache.has(fkey)) ({ font, bold, italic, guesses, recognized, compared } = fontCache.get(fkey));
+  else if (byName) {
+    try { font = await fontIdForGuess({ name: byName.name, std: byName.std }); } catch (e) { console.warn('Police du PDF', e); }
+  }
   else if (b.ocr || (!sysFont && STD_FONTS[b.font] && pdfBase && !STD_NAME.test(pdfBase))) {
     setHint('Recherche de la police la plus proche…');
     try {
@@ -631,9 +637,11 @@ export async function buildEditObject(page, b, { budgetMs = 2500, fontCache = nu
       const all = await guessFont(page, fontBlock || b, { budgetMs });
       guesses = all.slice(0, 3).map(g => ({ name: g.name, std: g.std, ref: g.ref, fontId: g.fontId, css: g.kind === 'ref' ? undefined : g.css, bold: g.bold, italic: g.italic, score: Math.round(g.score * 100) / 100 }));
       compared = all.compared;
-      if (all[0] && all[0].score >= MATCH_THRESHOLD) {
+      if (confidentGuess(all)) {
         const f = await fontFromGuess(all[0]);
         font = f.font; if (b.ocr) { bold = f.bold; italic = f.italic; recognized = true; }
+        // texte du PDF dont le nom ne dit rien du style (« F1 », « TT0 ») : le gras et l'italique vus sur l'image
+        else if (!STYLE_IN_NAME.test(pdfBase)) { bold = bold || f.bold; italic = italic || f.italic; }
       } else if (b.ocr) { font = 'helvetica'; }
     } catch (e) { console.warn('Reconnaissance de la police', e); if (b.ocr) font = 'helvetica'; }
   }
