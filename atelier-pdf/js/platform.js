@@ -95,12 +95,7 @@ export const TEST_PDF_NAME = 'Atelier PDF - lecteur par defaut.pdf';
 export async function defaultPdfStatus() {
   try { return await native.defaultPdfStatus(); } catch { return { isDefault: false, hasOther: false }; }
 }
-export const openAppSettings = pkg => native.openAppSettings({ package: pkg });
-/** PDF d'essai déposé dans Téléchargements, puis ouverture de l'application Fichiers. */
-export async function testPdfInDownloads(bytes) {
-  return native.testPdfInDownloads({ name: TEST_PDF_NAME, data: await blobToBase64(new Blob([bytes], { type: 'application/pdf' })) });
-}
+/** Réglages d'une application ; openByDefault : page « Ouvrir par défaut » (Android 12+). */
+export const openAppSettings = (pkg, openByDefault = false) => native.openAppSettings({ package: pkg, openByDefault });
+/** PDF d'essai des anciennes versions, resté dans Téléchargements. */
 export const removeTestPdf = () => native?.removeTestPdf?.({ name: TEST_PDF_NAME }).catch(() => {});
-export async function openTestPdf(bytes) {
-  return native.openTestPdf({ name: TEST_PDF_NAME, data: await blobToBase64(new Blob([bytes], { type: 'application/pdf' })) });
-}

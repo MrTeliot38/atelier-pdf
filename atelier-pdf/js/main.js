@@ -21,7 +21,7 @@ import { savePdf, openShareDialog } from './share.js';
 import { modal, confirmDialog, isModalOpen } from './ui.js';
 import { commit } from './core.js';
 import { openScanner, isScannerOpen } from './scanner.js';
-import { isAndroidApp, isTouch, saveBlob, onSaveDone, openDownloads, printPdf, onIncomingFiles, initBackButton, defaultPdfStatus, openAppSettings, openTestPdf, testPdfInDownloads, removeTestPdf, TEST_PDF_NAME } from './platform.js';
+import { isAndroidApp, isTouch, saveBlob, onSaveDone, openDownloads, printPdf, onIncomingFiles, initBackButton, defaultPdfStatus, openAppSettings, removeTestPdf } from './platform.js';
 
 const VERSION = '1.14.5';
 const desktop = window.atelierDesktop;
@@ -396,14 +396,6 @@ if (isAndroidApp) {
   $('.drop-hint').hidden = true;
   // PDF ouverts depuis une autre application ; photos partagées vers Atelier PDF → scanner
   onIncomingFiles(async files => {
-    // PDF d'essai ouvert pour le réglage « lecteur par défaut » : on confirme simplement
-    if (files.some(f => f.name === TEST_PDF_NAME)) {
-      files = files.filter(f => f.name !== TEST_PDF_NAME);
-      const st = await refreshDefaultStatus();
-      if (st?.isDefault) toast('C\'est fait : vos PDF s\'ouvriront désormais avec Atelier PDF.', { duration: 7000 });
-      else toast('Pour que ce soit permanent, choisissez Atelier PDF puis « Toujours ».', { duration: 8000, action: { label: 'Réessayer', fn: () => defaultReaderDialog() } });
-      if (!files.length) return;
-    }
     const pdfs = files.filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
     const imgs = files.filter(f => !pdfs.includes(f));
     if (pdfs.length) handleFiles(pdfs);
@@ -412,7 +404,10 @@ if (isAndroidApp) {
   // lecteur PDF par défaut : menu ⋮ et rappel sur l'écran d'accueil
   $('[data-act="default"]').hidden = false;
   refreshDefaultStatus();
+  // PDF d'essai laissé dans Téléchargements par les anciennes versions : on le retire
+  try { if (localStorage.getItem('atelierpdf.testpdf')) { removeTestPdf(); localStorage.removeItem('atelierpdf.testpdf'); } } catch {}
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDefaultStatus(); });
+  window.addEventListener('focus', refreshDefaultStatus); // fenêtre « Ouvrir avec » d'Android refermée
   // bouton Retour : fermer ce qui est ouvert, puis demander avant de quitter avec des modifications
   initBackButton(async () => {
     if (isModalOpen()) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; }
@@ -435,8 +430,6 @@ async function refreshDefaultStatus() {
     isDefaultReader = !!defaultInfo.isDefault;
     $('[data-act="default"]').textContent = isDefaultReader ? '✓ Lecteur PDF par défaut' : 'Lecteur PDF par défaut…';
     $('#defaultHint').hidden = isDefaultReader;
-    // réglage fait : le PDF d'essai déposé dans Téléchargements n'a plus d'utilité
-    try { if (isDefaultReader && localStorage.getItem('atelierpdf.testpdf')) { removeTestPdf(); localStorage.removeItem('atelierpdf.testpdf'); } } catch {}
     defaultDialogRefresh?.();
     return defaultInfo;
   }
@@ -448,37 +441,16 @@ async function refreshDefaultStatus() {
   $('#defaultHint').hidden = isDefaultReader;
 }
 document.querySelector('[data-act-default]')?.addEventListener('click', () => defaultReaderDialog());
-/** Android : guide en deux temps (libérer le réglage de l'autre application, puis choisir Atelier PDF). */
-async function makeTestPdf() {
-  const doc = await PDFLib.PDFDocument.create();
-  const pg = doc.addPage([420, 300]);
-  const f = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold), r = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
-  pg.drawText('Atelier PDF', { x: 40, y: 220, size: 26, font: f, color: PDFLib.rgb(0.14, 0.27, 0.79) });
-  pg.drawText('Ce document sert seulement a regler', { x: 40, y: 170, size: 14, font: r });
-  pg.drawText('le lecteur PDF par defaut.', { x: 40, y: 150, size: 14, font: r });
-  return doc.save();
-}
+/** Android : on ouvre la page « Ouvrir par défaut » de l'application qui garde les PDF, puis la personne choisit Atelier PDF. */
 function androidDefaultDialog() {
   const body = h('div', { class: 'prose' });
   const foot = h('div', { class: 'row', style: { justifyContent: 'flex-end', width: '100%', gap: '8px', flexWrap: 'wrap' } });
-  let step = 'intro';
-  // méthode sûre : le PDF d'essai est touché depuis l'application Fichiers (Android y propose « Toujours »)
-  const viaFiles = async () => {
+  const openSettings = async st => {
     try {
-      const r = await testPdfInDownloads(await makeTestPdf());
-      try { localStorage.setItem('atelierpdf.testpdf', '1'); } catch {}
-      if (!r?.opened) toast('Ouvrez l\'application Fichiers (ou Mes fichiers), dossier Téléchargements.', { duration: 9000 });
-      step = 'files'; draw();
-    } catch (e) { console.warn(e); direct(); }
+      const r = await openAppSettings(st.package, true);
+      if (r?.page !== 'openByDefault') toast('Touchez « Ouvrir par défaut » (ou « Définir par défaut »), puis « Effacer les préférences par défaut ».', { duration: 10000 });
+    } catch { toast('Ouvrez Paramètres › Applications › ' + (st.label || 'l\'application qui ouvre vos PDF') + ' › Ouvrir par défaut.', { duration: 10000 }); }
   };
-  // méthode directe (anciennes versions d'Android)
-  const direct = async () => {
-    try { await openTestPdf(await makeTestPdf()); m.close(); }
-    catch (e) { toast('Impossible d\'ouvrir le PDF d\'essai : ' + (e.message || e), { error: true }); }
-  };
-  const steps = () => h('ol', {},
-    h('li', {}, 'Dans ', h('b', {}, 'Fichiers'), ' (Téléchargements), touchez ', h('b', {}, '« ' + TEST_PDF_NAME.replace(/\.pdf$/, '') + ' »'), '.'),
-    h('li', {}, 'Dans la liste, touchez ', h('b', {}, 'Atelier PDF'), ', puis ', h('b', {}, 'Toujours'), '.'));
   const draw = () => {
     const st = defaultInfo || {};
     foot.replaceChildren();
@@ -487,23 +459,22 @@ function androidDefaultDialog() {
         h('p', { class: 'help' }, 'Depuis Fichiers, Gmail, WhatsApp… un PDF touché s\'ouvre directement ici.'));
       foot.append(h('button', { class: 'btn primary', onclick: () => m.close() }, 'Fermer'));
     } else if (st.hasOther) {
+      const name = st.label || 'une autre application';
       body.replaceChildren(
-        h('p', {}, 'Vos PDF s\'ouvrent actuellement avec ', h('b', {}, st.label || 'une autre application'), '. Android ne permet pas de changer ce réglage à sa place :'),
+        h('p', {}, 'Vos PDF s\'ouvrent actuellement avec ', h('b', {}, name), '. Android ne laisse pas Atelier PDF prendre sa place tout seul :'),
         h('ol', {},
-          h('li', {}, 'Touchez ', h('b', {}, `Réglages de ${st.label || 'l\'application'}`), ', puis ', h('b', {}, 'Ouvrir par défaut'), ' (ou « Définir par défaut ») et ', h('b', {}, 'Effacer les préférences par défaut'), '.'),
-          h('li', {}, 'Revenez ici : la suite s\'affiche.')));
+          h('li', {}, 'Touchez ', h('b', {}, 'Ouvrir les réglages'), ' : la page « Ouvrir par défaut » de ', h('b', {}, name), ' s\'affiche.'),
+          h('li', {}, 'Touchez ', h('b', {}, 'Effacer les préférences par défaut'), ' (ou « Effacer les valeurs par défaut »).'),
+          h('li', {}, 'Revenez ici, puis ouvrez un PDF : choisissez ', h('b', {}, 'Atelier PDF'), ', puis ', h('b', {}, 'Toujours'), '.')));
       foot.append(h('button', { class: 'btn outline', onclick: () => m.close() }, 'Plus tard'),
-        h('button', { class: 'btn primary', onclick: () => openAppSettings(st.package).catch(() => toast('Ouvrez Paramètres › Applications › ' + st.label + '.', { duration: 8000 })) }, `Réglages de ${st.label || 'l\'application'}`));
-    } else if (step === 'files') {
-      body.replaceChildren(
-        h('p', {}, 'Le PDF d\'essai est dans vos Téléchargements. Dans l\'application Fichiers qui vient de s\'ouvrir :'), steps(),
-        h('p', { class: 'help' }, 'Si « Toujours » n\'apparaît pas ou reste grisé, Android le bloque sur ce téléphone (applications clonées, « Dual Messenger » ou profil professionnel) : choisissez alors Atelier PDF « Une seule fois » à chaque ouverture.'));
-      foot.append(h('button', { class: 'btn outline', onclick: () => m.close() }, 'Fermer'), h('button', { class: 'btn primary', onclick: viaFiles }, 'Rouvrir Fichiers'));
+        h('button', { class: 'btn primary', onclick: () => openSettings(st) }, 'Ouvrir les réglages'));
     } else {
       body.replaceChildren(
-        h('p', {}, 'Android ne laisse pas une application se choisir elle-même. Atelier PDF dépose un PDF d\'essai dans vos Téléchargements et ouvre l\'application Fichiers. Ensuite :'), steps(),
-        h('p', { class: 'help' }, 'Le PDF d\'essai est supprimé une fois le réglage fait.'));
-      foot.append(h('button', { class: 'btn outline', onclick: () => m.close() }, 'Plus tard'), h('button', { class: 'btn primary', onclick: viaFiles }, 'C\'est parti'));
+        h('p', {}, 'Aucune application n\'est choisie pour ouvrir vos PDF. La prochaine fois que vous touchez un PDF (dans Fichiers, Gmail, WhatsApp…) :'),
+        h('ol', {}, h('li', {}, 'dans la liste, touchez ', h('b', {}, 'Atelier PDF'), ' ;'), h('li', {}, 'puis touchez ', h('b', {}, 'Toujours'), '.')),
+        h('p', { class: 'help' }, 'Si « Toujours » n\'apparaît pas ou reste grisé, Android le bloque sur ce téléphone (applications clonées, « Dual Messenger » ou profil professionnel) : choisissez alors Atelier PDF « Une seule fois » à chaque ouverture.'));
+      foot.append(h('button', { class: 'btn outline', onclick: () => { openDownloads(); m.close(); } }, 'Ouvrir Téléchargements'),
+        h('button', { class: 'btn primary', onclick: () => m.close() }, 'Compris'));
     }
   };
   const m = modal({ title: 'Lecteur PDF par défaut', width: 520, body, foot: [foot], onClose: () => { defaultDialogRefresh = null; } });

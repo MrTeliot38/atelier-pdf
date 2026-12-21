@@ -439,9 +439,9 @@ public class AtelierNativePlugin extends Plugin {
     }
 
     /* ---------------- lecteur PDF par défaut ---------------- */
-    // Android ne permet pas à une application de se désigner elle-même : on indique l'état actuel,
-    // on ouvre les réglages de l'application qui garde les PDF, puis on ouvre un PDF d'essai pour que
-    // la personne choisisse « Atelier PDF » et « Toujours ».
+    // Android ne permet pas à une application de se désigner elle-même : on indique l'état actuel
+    // et on ouvre la page « Ouvrir par défaut » de l'application qui garde les PDF, où la personne
+    // efface ses préférences ; au PDF suivant, Android propose Atelier PDF et « Toujours ».
 
     private Intent pdfViewIntent(Uri uri) {
         Intent i = new Intent(Intent.ACTION_VIEW);
@@ -465,7 +465,9 @@ public class AtelierNativePlugin extends Plugin {
             r.put("hasOther", !mine && !none);
             if (!mine && !none) {
                 r.put("package", pkg);
-                r.put("label", ri.loadLabel(pm).toString());
+                // nom de l'application (« Drive »), comme dans les réglages, plutôt que celui de l'écran (« Drive PDF Viewer »)
+                CharSequence app = ri.activityInfo.applicationInfo != null ? pm.getApplicationLabel(ri.activityInfo.applicationInfo) : null;
+                r.put("label", (app != null ? app : ri.loadLabel(pm)).toString());
             }
         } catch (Exception e) {
             r.put("isDefault", false);
@@ -477,80 +479,33 @@ public class AtelierNativePlugin extends Plugin {
     @PluginMethod
     public void openAppSettings(PluginCall call) {
         String pkg = call.getString("package", getContext().getPackageName());
+        boolean byDefault = Boolean.TRUE.equals(call.getBoolean("openByDefault", false));
+        Uri uri = Uri.fromParts("package", pkg, null);
+        // Android 12 et plus : directement la page « Ouvrir par défaut » (bouton « Effacer les préférences »)
+        if (byDefault && Build.VERSION.SDK_INT >= 31) {
+            try {
+                Intent i = new Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, uri);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getActivity().startActivity(i);
+                JSObject r = new JSObject();
+                r.put("page", "openByDefault");
+                call.resolve(r);
+                return;
+            } catch (Exception ignored) { }
+        }
         try {
-            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null));
+            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getActivity().startActivity(i);
-            call.resolve();
+            JSObject r = new JSObject();
+            r.put("page", "details");
+            call.resolve(r);
         } catch (Exception e) {
             call.reject("Réglages indisponibles : " + e.getMessage());
         }
     }
 
-    @PluginMethod
-    public void openTestPdf(PluginCall call) {
-        String name = call.getString("name", "Atelier PDF - essai.pdf");
-        String data = call.getString("data");
-        if (data == null) { call.reject("Aucune donnée"); return; }
-        try {
-            File f = writeShareFile(name, data);
-            Context ctx = getContext();
-            Uri uri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", f);
-            Intent i = pdfViewIntent(uri);
-            i.setClipData(ClipData.newRawUri(f.getName(), uri));
-            // pas de « choisir avec » : la fenêtre système propose « Toujours » quand aucun lecteur n'est fixé
-            getActivity().startActivity(i);
-            call.resolve();
-        } catch (Exception e) {
-            call.reject("Ouverture impossible : " + e.getMessage());
-        }
-    }
-
-    /**
-     * PDF d'essai déposé dans Téléchargements, puis ouverture de l'application Fichiers :
-     * touché depuis Fichiers, Android propose « Toujours » (ce qu'il ne fait pas toujours
-     * quand c'est Atelier PDF lui-même qui ouvre le fichier).
-     */
-    @PluginMethod
-    public void testPdfInDownloads(PluginCall call) {
-        String name = safeName(call.getString("name", "Atelier PDF - essai.pdf"));
-        String data = call.getString("data");
-        if (data == null) { call.reject("Aucune donnée"); return; }
-        if (Build.VERSION.SDK_INT < 29) { call.reject("Version d'Android trop ancienne"); return; }
-        try {
-            ContentResolver cr = getContext().getContentResolver();
-            deleteOwnDownload(cr, name);
-            ContentValues v = new ContentValues();
-            v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-            v.put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf");
-            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
-            v.put(MediaStore.MediaColumns.IS_PENDING, 1);
-            Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
-            if (uri == null) throw new Exception("Téléchargements indisponible");
-            try (OutputStream os = cr.openOutputStream(uri)) {
-                if (os == null) throw new Exception("Écriture impossible");
-                os.write(Base64.decode(data, Base64.DEFAULT));
-            }
-            v.clear();
-            v.put(MediaStore.MediaColumns.IS_PENDING, 0);
-            cr.update(uri, v, null, null);
-            boolean opened = false;
-            try {
-                Intent i = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                getActivity().startActivity(i);
-                opened = true;
-            } catch (Exception ignored) { }
-            JSObject r = new JSObject();
-            r.put("saved", true);
-            r.put("opened", opened);
-            call.resolve(r);
-        } catch (Exception e) {
-            call.reject("Enregistrement impossible : " + e.getMessage());
-        }
-    }
-
-    /** Retire le PDF d'essai de Téléchargements (seulement celui créé par l'application). */
+    /** Ancienne méthode (PDF d'essai dans Téléchargements, versions 1.6 à 1.14.5) : on retire le fichier resté. */
     @PluginMethod
     public void removeTestPdf(PluginCall call) {
         if (Build.VERSION.SDK_INT >= 29) {
