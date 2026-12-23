@@ -32,6 +32,7 @@ export const state = {
   currentPage: null,
   zoom: 1,
   dirty: false,
+  password: null,       // mot de passe demandé à l'ouverture du PDF enregistré (jamais écrit sur l'appareil)
   textMode: 'paragraph',
   markKind: 'check',
   fill: { mode: 'auto', detect: true }, // outil Remplir : auto (zones repérées), texte seul ou coches seules

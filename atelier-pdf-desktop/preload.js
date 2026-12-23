@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('atelierDesktop', {
   readFont: p => ipcRenderer.invoke('fonts:read', p),
   setDirty: d => ipcRenderer.send('dirty', !!d),
   setHasDoc: d => ipcRenderer.send('has-doc', !!d),
+  recoverPath: p => ipcRenderer.invoke('recover-path', p),
+  onDiscard: cb => ipcRenderer.on('discard', async () => { try { await cb(); } finally { ipcRenderer.send('discarded'); } }),
   newWindow: () => ipcRenderer.send('new-window'),
   openPaths: paths => ipcRenderer.send('open-paths', paths),
   onOpenFile: cb => { ipcRenderer.on('open-file', (_e, f) => cb(f)); ipcRenderer.send('renderer-ready'); },

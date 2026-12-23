@@ -3,6 +3,7 @@ import { state, on, emit, h, $, svgIcon, ICONS, commit, uid, pdfjsLib, toast, fm
 import { scrollToPage } from './viewer.js';
 import { blankPage } from './docs.js';
 import { confirmDialog } from './ui.js';
+import { watermarkLayout } from './watermark.js';
 
 const list = $('#thumbs');
 const thumbCache = new Map(); // "src|index" -> canvas (rendu source)
@@ -71,7 +72,7 @@ function refreshThumbs() {
   for (const li of list.querySelectorAll('.thumb')) {
     const p = pageById(li.dataset.id); if (!p) continue;
     const old = li.querySelector('.thumb-box canvas');
-    const key = JSON.stringify(p.objects.map(o => [o.type, o.asset, o.cover, Math.round(o.x || 0), Math.round(o.y || 0), Math.round(o.w || 0)]));
+    const key = JSON.stringify(p.objects.map(o => [o.type, o.asset, o.cover, o.type === 'watermark' ? [o.text, o.style, o.scale, o.color, o.opacity] : 0, Math.round(o.x || 0), Math.round(o.y || 0), Math.round(o.w || 0)]));
     if (li._key === key) continue;
     li._key = key;
     if (old) old.replaceWith(thumbFor(p.id, 124, 160));
@@ -111,6 +112,11 @@ export function thumbFor(pageId, maxW, maxH) {
       const draw = () => inPage(() => ctx.drawImage(img, -w / 2 + o.x * s * dpr, -hh / 2 + o.y * s * dpr, o.w * s * dpr, o.h * s * dpr));
       img.complete ? draw() : img.onload = draw;
     }
+    for (const o of p.objects) if (o.type === 'watermark') inPage(() => {
+      const L = watermarkLayout(o, p), k = s * dpr;
+      ctx.fillStyle = o.color; ctx.globalAlpha = o.opacity; ctx.font = `bold ${L.size * k}px Arial, Helvetica, sans-serif`; ctx.textAlign = 'center';
+      for (const c of L.at) { ctx.save(); ctx.translate(-w / 2 + c.x * k, -hh / 2 + c.y * k); ctx.rotate(L.angle * Math.PI / 180); ctx.fillText(L.text, 0, L.size * 0.36 * k); ctx.restore(); }
+    });
   };
   if (!p.src) paint(null);
   else {

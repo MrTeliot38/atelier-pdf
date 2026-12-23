@@ -2,6 +2,7 @@
 import { state, h, toast, fmtPages, downloadBlob, savedToast, PDFLib } from './core.js';
 import { modal } from './ui.js';
 import { buildPdf } from './export.js';
+import { sealed } from './protect.js';
 
 /** « 1-3, 5, 8-10 » → [[0,1,2],[4],[7,8,9]] (indices de pages). Renvoie { groups } ou { error }. */
 export function parseRanges(text, n) {
@@ -134,7 +135,7 @@ export async function splitPdf(groups, prefix, progress = () => {}) {
     const doc = await PDFLib.PDFDocument.create();
     for (const pg of await doc.copyPages(full, groups[k])) doc.addPage(pg);
     doc.setProducer('Atelier PDF'); doc.setTitle(`${prefix} (${fmtPages(groups[k].length)})`);
-    files.push({ name: fileNameFor(prefix, groups[k], k, groups.length), bytes: await doc.save({ useObjectStreams: true }) });
+    files.push({ name: fileNameFor(prefix, groups[k], k, groups.length), bytes: await sealed(await doc.save({ useObjectStreams: true })) });
     progress(0.4 + 0.6 * (k + 1) / groups.length);
   }
   return files;

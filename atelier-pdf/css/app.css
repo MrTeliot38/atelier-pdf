@@ -965,3 +965,15 @@ body:not(.tool-select) .sel-layer { display: none; }
 /* accueil : fusionner / diviser ; boutons de choix qui passent à la ligne */
 .welcome-more { display: flex; gap: 10px; justify-content: center; align-items: center; margin: 12px 0 0; color: var(--muted); }
 .seg.wrap { flex-wrap: wrap; }
+
+/* ---- filigrane, protection, reprise du travail ---- */
+.obj.watermark { pointer-events: none; overflow: hidden; }
+.obj.watermark svg { display: block; width: 100%; height: 100%; stroke: none; font-family: Helvetica, Arial, "Liberation Sans", sans-serif; font-weight: 700; }
+.wm-dialog { display: flex; gap: 20px; align-items: flex-start; }
+.wm-dialog .opts { flex: 1; min-width: 0; }
+.wm-preview { flex: none; background: #fff; border: 1px solid var(--line); border-radius: 3px; box-shadow: 0 2px 8px rgba(0,0,0,.12); overflow: hidden; }
+.wm-preview svg { display: block; width: 100%; height: 100%; font-family: Helvetica, Arial, "Liberation Sans", sans-serif; font-weight: 700; }
+@media (max-width: 600px) { .wm-dialog { flex-direction: column; } .wm-dialog .opts { width: 100%; } .wm-preview { align-self: center; } }
+.doc-lock svg { width: 15px; height: 15px; vertical-align: -2px; margin-right: 5px; fill: none; stroke: currentColor; stroke-width: 2; }
+.recover-list { display: grid; gap: 8px; max-height: 40vh; overflow: auto; }
+.recover-row span { display: grid; }

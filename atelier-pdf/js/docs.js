@@ -1,15 +1,16 @@
 // Chargement des PDF et des images, création des pages
 import { state, pdfjsLib, PDFJS_OPTS, PDFLib, uid, emit, commit, resetHistory, toast, baseName } from './core.js';
 import { promptDialog } from './ui.js';
+import { unlockedBytes } from './protect.js';
 
 const A4 = [595.28, 841.89];
 
 async function readFile(file) { return new Uint8Array(await file.arrayBuffer()); }
 
-/** Charge un PDF comme « source » et renvoie la liste de nouvelles pages. */
-export async function loadPdfSource(bytes, name) {
-  let password;
-  let pdf, task;
+/** Charge un PDF comme « source » et renvoie la liste de nouvelles pages. keepId : identifiant d'origine (récupération). */
+export async function loadPdfSource(bytes, name, { keepId, quiet } = {}) {
+  let password, wrong = false;
+  let pdf, task, rasterOnly = false;
   for (;;) {
     try {
       task = pdfjsLib.getDocument({ ...PDFJS_OPTS, data: bytes.slice(), password });
@@ -17,14 +18,21 @@ export async function loadPdfSource(bytes, name) {
       break;
     } catch (e) {
       if (e && e.name === 'PasswordException') {
-        password = await promptDialog({ title: 'Document protégé', label: `« ${name} » est protégé par un mot de passe.`, type: 'password', ok: 'Ouvrir' });
-        if (password == null) throw new Error('cancelled');
+        password = await promptDialog({ title: 'Document protégé', label: wrong ? 'Mot de passe incorrect : essayez à nouveau.' : `« ${name} » est protégé par un mot de passe.`, type: 'password', ok: 'Ouvrir' });
+        if (password == null) { task.destroy(); throw new Error('cancelled'); }
+        wrong = true;
         continue;
       }
       throw e;
     }
   }
-  const id = uid('s');
+  // bon mot de passe : on travaille sur une version déchiffrée (en mémoire), le texte reste du texte
+  if (password) {
+    const open = await unlockedBytes(pdf);
+    if (open) { task.destroy(); bytes = open; task = pdfjsLib.getDocument({ ...PDFJS_OPTS, data: bytes.slice() }); pdf = await task.promise; }
+    else rasterOnly = true;
+  }
+  const id = keepId || uid('s');
   const views = [];
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
@@ -32,15 +40,15 @@ export async function loadPdfSource(bytes, name) {
     views.push({ w: vp.width, h: vp.height, transform: vp.transform, rotate: page.rotate });
   }
   // pdf-lib saura-t-il réécrire ce fichier ? Sinon on passera par une image.
-  let raster = !!password;
+  let raster = rasterOnly;
   if (!raster) {
     try { await PDFLib.PDFDocument.load(bytes, { updateMetadata: false }); }
     catch (e) { raster = true; }
   }
-  const src = { id, name, bytes, pdf, task, views, raster, fields: null };
+  const src = { id, name, bytes, pdf, task, views, raster, fields: null, password: password || null };
   state.sources.set(id, src);
   await loadFormFields(src);
-  if (raster) toast('Ce PDF est protégé ou inhabituel : l\'export se fera en haute résolution image.', { duration: 6000 });
+  if (raster && !quiet) toast('Ce PDF est protégé ou inhabituel : l\'export se fera en haute résolution image.', { duration: 6000 });
   return views.map((v, i) => ({ id: uid('p'), src: id, index: i, w: v.w, h: v.h, rot: 0, objects: [] }));
 }
 
@@ -150,6 +158,8 @@ export async function loadFiles(files) {
     pages,
     docName: files.length > 1 ? baseName(firstName) + '-assemblé' : baseName(firstName),
     // application Windows : chemin du fichier d'origine, pour « Enregistrer »
+    // document ouvert avec un mot de passe : il reste protégé à l'enregistrement
+    password: files.length === 1 && pages[0].src ? state.sources.get(pages[0].src).password : null,
     filePath: (files.length === 1 && /\.pdf$/i.test(f0.name) && (f0.__path || d?.pathFor?.(f0))) || null,
   };
 }
@@ -162,6 +172,7 @@ export async function openFiles(files, { mode = 'tab', at = null, quiet = false 
     const pos = at == null ? state.pages.length : at;
     state.pages.splice(pos, 0, ...res.pages);
     ensureFormValues(res.pages);
+    if (!state.password && res.password) { state.password = res.password; emit('protection'); } // un contenu protégé le reste
     emit('pages-changed');
     commit();
     toast(`${res.pages.length} page${res.pages.length > 1 ? 's ajoutées' : ' ajoutée'}.`);
@@ -185,6 +196,6 @@ export function releaseSources(keepPages) {
 export function closeDocument() {
   state.sources.forEach(s => s.task?.destroy());
   state.sources.clear(); state.pages = []; state.assets.clear(); state.formValues = {}; state.formOriginal = {};
-  state.selected = null; state.editing = null; state.selectedPages.clear(); state.docName = ''; state.filePath = null; state.recentId = null;
+  state.selected = null; state.editing = null; state.selectedPages.clear(); state.docName = ''; state.filePath = null; state.recentId = null; state.password = null;
   emit('doc-closed'); resetHistory();
 }

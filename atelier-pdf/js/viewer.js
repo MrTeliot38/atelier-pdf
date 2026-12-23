@@ -1,6 +1,8 @@
 // Affichage des pages, des objets ajoutés et des champs de formulaire
 import { state, on, emit, h, $, clamp, pdfjsLib, layoutText, textBoxHeight, cssFamily, cssWeightStyle, fakeSemiStroke, ASC, undo, redo, svgIcon, ICONS, commit, pageById } from './core.js';
 
+import { watermarkSvg } from './watermark.js';
+
 const pagesEl = $('#pages');
 const mat = $('#mat');
 const slots = new Map();          // pageId -> { slot, page, canvas, forms, text, objs, banner, key, task }
@@ -288,7 +290,7 @@ const MARKS = {
 export function renderObjects(pageId) {
   const s = getSlot(pageId); if (!s) return;
   const p = s.page, z = state.zoom;
-  const frag = document.createDocumentFragment();
+  const frag = document.createDocumentFragment(), marks = [];
   const box = (el, r) => Object.assign(el.style, { left: r.x * z + 'px', top: r.y * z + 'px', width: r.w * z + 'px', height: r.h * z + 'px' });
   for (const o of p.objects) if (o.cover) {
     const c = h('div', { class: 'obj cover' }); box(c, o.cover);
@@ -300,6 +302,7 @@ export function renderObjects(pageId) {
   }
   for (const o of p.objects) {
     if (o.type === 'erase') continue; // image du document supprimée : seul son recouvrement reste
+    if (o.type === 'watermark') { const w = h('div', { class: 'obj watermark' }, watermarkSvg(o, p)); box(w, { x: 0, y: 0, w: p.w, h: p.h }); marks.push(w); continue; }
     const el = h('div', { class: 'obj ' + (o.type === 'image' ? 'img' : o.type), 'data-id': o.id });
     if (o.type === 'text') {
       const { lines, widths } = layoutText(o);
@@ -339,6 +342,7 @@ export function renderObjects(pageId) {
     }
     frag.append(el);
   }
+  frag.append(...marks); // filigrane au-dessus de tout, sans gêner les clics
   s.objs.replaceChildren(frag);
   const ta = s.objs.querySelector('textarea.editor');
   if (ta) { autoGrow(ta); if (document.activeElement !== ta) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } }

@@ -4,6 +4,7 @@
 import { savedToast, state, h, $, toast, PDFLib, pdfjsLib, PDFJS_OPTS, downloadBlob } from './core.js';
 import { modal, parseRange } from './ui.js';
 import { buildPdf, printBytes, fileName } from './export.js';
+import { sealed } from './protect.js';
 
 const { PDFDocument, StandardFonts, degrees, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath } = PDFLib;
 const desktop = window.atelierDesktop;
@@ -400,7 +401,7 @@ export async function openPrintDialog() {
     if (!lay) return;
     const done = busy(pdfBtn, 'Préparation…');
     try {
-      const out = await composePdf(bytes, lay, o);
+      const out = await sealed(await composePdf(bytes, lay, o));
       const name = fileName('-impression');
       if (desktop) { const p = await desktop.saveAs(name, out, state.filePath); if (p) toast('PDF enregistré.'); }
       else if (await downloadBlob(new Blob([out], { type: 'application/pdf' }), name) !== false) savedToast('PDF enregistré.');

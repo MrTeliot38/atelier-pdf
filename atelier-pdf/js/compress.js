@@ -3,6 +3,7 @@
 import { savedToast, state, h, toast, PDFLib, pdfjsLib, PDFJS_OPTS, downloadBlob } from './core.js';
 import { modal } from './ui.js';
 import { buildPdf } from './export.js';
+import { sealed } from './protect.js';
 import { canShareFiles, shareBlob, isAndroidApp, saveBlob } from './platform.js';
 
 const LEVELS = {
@@ -131,15 +132,15 @@ export function openCompressDialog() {
   const fname = () => `${state.docName || 'document'}-allégé.pdf`;
 
   const saveBtn = h('button', { class: 'btn outline', type: 'button', hidden: true, onclick: async () => {
-    const blob = new Blob([result], { type: 'application/pdf' });
     try {
-      if (window.atelierDesktop) { const p = await window.atelierDesktop.saveAs(fname(), result, state.filePath); if (p) savedToast('PDF allégé enregistré.'); }
+      const out = await sealed(result), blob = new Blob([out], { type: 'application/pdf' });
+      if (window.atelierDesktop) { const p = await window.atelierDesktop.saveAs(fname(), out, state.filePath); if (p) savedToast('PDF allégé enregistré.'); }
       else if (isAndroidApp) { if (await saveBlob(blob, fname())) savedToast('PDF allégé enregistré.'); }
       else { downloadBlob(blob, fname()); toast('PDF allégé téléchargé.'); }
     } catch (e) { toast('Enregistrement impossible : ' + (e.message || e), { error: true }); }
   } }, window.atelierDesktop || isAndroidApp ? 'Enregistrer…' : 'Télécharger');
   const shareBtn = h('button', { class: 'btn outline', type: 'button', hidden: true, onclick: async () => {
-    try { await shareBlob(new Blob([result], { type: 'application/pdf' }), fname(), state.docName || 'Document'); }
+    try { await shareBlob(new Blob([await sealed(result)], { type: 'application/pdf' }), fname(), state.docName || 'Document'); }
     catch (e) { if (e?.name !== 'AbortError') toast('Partage impossible.', { error: true }); }
   } }, 'Partager');
 

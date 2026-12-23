@@ -4,6 +4,9 @@ import { savedToast, state, emit, PDFLib, fontkit, pdfjsLib, PDFJS_OPTS, h, toas
 import { modal, pagePicker, summaryText } from './ui.js';
 import { facesFromBytes } from './fontnames.js';
 import { thumbFor } from './pagesPanel.js';
+import { layerLines, drawLayer } from './ocrlayer.js';
+import { watermarkLayout } from './watermark.js';
+import { sealed } from './protect.js';
 
 const { PDFDocument, degrees, StandardFonts, pushGraphicsState, popGraphicsState, concatTransformationMatrix, BlendMode,
   PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList } = PDFLib;
@@ -67,7 +70,9 @@ export async function buildPdf(pageIds = null, onProgress) {
     const view = p.src && srcDocs.get(p.src) ? state.sources.get(p.src).views[p.index] : null;
     const intrinsic = view ? view.rotate : 0;
     if (p.rot || (view && pg.getRotation().angle !== intrinsic)) pg.setRotation(degrees((intrinsic + p.rot) % 360));
-    if (p.objects.length) await drawObjects(out, pg, p, view, fontCache, imgCache);
+    // scans déjà lus : leur texte, invisible, rend le PDF cherchable (rien sur une page caviardée)
+    const scan = p.objects.some(o => o.type === 'redact') ? [] : await layerLines(p);
+    if (p.objects.length || scan.length) await drawObjects(out, pg, p, view, fontCache, imgCache, scan);
     onProgress && onProgress((i + 1) / pages.length);
   }
   out.setProducer('Atelier PDF');
@@ -169,7 +174,7 @@ async function getImage(out, assetId, cache) {
   return cache.get(assetId);
 }
 
-async function drawObjects(out, pg, p, view, fontCache, imgCache) {
+async function drawObjects(out, pg, p, view, fontCache, imgCache, scan = []) {
   const H = p.h;
   // repère « vue » (origine en haut à gauche, en points) -> repère PDF de la page
   const F = [1, 0, 0, -1, 0, H];
@@ -177,12 +182,19 @@ async function drawObjects(out, pg, p, view, fontCache, imgCache) {
   const M = mul(inv(V), F);
   pg.pushOperators(pushGraphicsState(), concatTransformationMatrix(...M));
   const L = (r) => ({ x: r.x, y: H - r.y - r.h, width: r.w, height: r.h });
+  await drawLayer(out, pg, scan, H, fontCache);
   for (const o of p.objects) if (o.cover) {
     if (o.cover.img && state.assets.has(o.cover.img)) pg.drawImage(await getImage(out, o.cover.img, imgCache), L(o.cover));
     else pg.drawRectangle({ ...L(o.cover), color: pdfColor(o.cover.color), borderWidth: 0 });
   }
-  for (const o of p.objects) {
-    if (o.type === 'text') {
+  // le filigrane passe par-dessus tout le reste
+  for (const o of [...p.objects].sort((a, b) => (a.type === 'watermark') - (b.type === 'watermark'))) {
+    if (o.type === 'watermark') {
+      const L = watermarkLayout(o, p), font = await getFont(out, { font: 'helvetica', bold: true }, fontCache);
+      const a = -L.angle * Math.PI / 180, dx = -L.width / 2, dy = -L.size * 0.36; // repère PDF : sens inverse, vers le haut
+      for (const c of L.at) pg.drawText(L.text, { x: c.x + dx * Math.cos(a) - dy * Math.sin(a), y: H - c.y + dx * Math.sin(a) + dy * Math.cos(a),
+        size: L.size, font, color: pdfColor(o.color), opacity: o.opacity, rotate: degrees(-L.angle) });
+    } else if (o.type === 'text') {
       if (o.bg) pg.drawRectangle({ x: o.x - 4, y: H - o.y - o.h - 4, width: o.w + 8, height: o.h + 8, color: pdfColor(o.bg), borderWidth: 0 });
       const font = await getFont(out, o, fontCache);
       const { lines, widths } = layoutText(o);
@@ -251,21 +263,19 @@ export const fileName = suffix => { const n = state.docName || 'document'; retur
 export async function downloadPdf(pageIds = null, suffix = '-modifié') {
   const t = toast('Préparation du PDF…', { duration: 60000 });
   try {
-    const bytes = await buildPdf(pageIds);
+    const bytes = await sealed(await buildPdf(pageIds));
     t.remove();
     const saved = await downloadBlob(new Blob([bytes], { type: 'application/pdf' }), fileName(suffix));
     if (saved === false) return;
     if (!pageIds) emit('pdf-saved', { bytes, name: fileName(suffix) });
     savedToast(window.atelierDesktop ? 'PDF enregistré.' : 'PDF enregistré dans vos téléchargements.');
-    state.dirty = false;
+    if (!pageIds) { state.dirty = false; emit('saved'); } // quelques pages extraites : le document, lui, reste à enregistrer
   } catch (e) {
     console.error(e); t.remove();
     toast('L\'enregistrement a échoué : ' + (e.message || e), { error: true, duration: 8000 });
   }
 }
 
-/** PDF « aplati » : chaque page devient une image. Rien de ce qui a été masqué
-    ou corrigé ne reste lisible ni copiable dans le fichier. */
 /** PDF « aplati » : chaque page devient une image (rien de masqué ou corrigé ne reste lisible). */
 export async function buildFlatPdf() {
   const bytes = await buildPdf();
@@ -290,7 +300,7 @@ export async function buildFlatPdf() {
 export async function downloadFlattened() {
   const t = toast('Préparation du PDF aplati…', { duration: 120000 });
   try {
-    const bytes = await buildFlatPdf();
+    const bytes = await sealed(await buildFlatPdf());
     const d = window.atelierDesktop;
     if (d) {
       const p = await d.saveAs(fileName('-aplati'), bytes, state.filePath);

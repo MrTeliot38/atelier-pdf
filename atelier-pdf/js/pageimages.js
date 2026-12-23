@@ -170,7 +170,7 @@ export async function renderImageLayer(pageId) {
   const fullImg = list.some(im => im.w * im.h >= page.w * page.h * 0.85);
   const wanted = fullImg || wantRegions.has(page.id);
   let regions = cachedRegions(page);
-  const textKnown = hasOcr(page) || (await getLines(page)).kind === 'native';
+  const textKnown = hasOcr(page) || (await getLines(page)).kind !== 'none';
   if (wanted && !regions && textKnown) {
     regions = await detectRegions(page, { exclude: list.filter(im => im.w * im.h < page.w * page.h * 0.85) });
     if (tokens.get(pageId) !== token || !imgTool()) return;
@@ -208,7 +208,7 @@ export async function findRegions(page) {
   const status = h('span', {}, 'Lecture de la page…');
   if (s?.imgBanner) { s.imgBanner.dataset.busy = '1'; s.imgBanner.replaceChildren(h('span', { class: 'spinner' }), status); s.imgBanner.classList.add('show'); }
   try {
-    if (!hasOcr(page) && (await getLines(page)).kind !== 'native') {
+    if (!hasOcr(page) && (await getLines(page)).kind === 'none') {
       await runOcr(page, m => {
         const pct = Math.round((m.progress || 0) * 100);
         status.textContent = m.status === 'refining' ? `Vérification… ${pct} %` : m.status === 'recognizing text' ? `Lecture de la page… ${pct} %` : 'Chargement du moteur de lecture…';

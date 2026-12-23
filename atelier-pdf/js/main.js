@@ -1,4 +1,7 @@
 // Atelier PDF — point d'entrée : barre d'outils, fichiers, raccourcis, application installable
+import { openProtectDialog, sealed } from './protect.js';
+import { openOcrDialog } from './ocrlayer.js';
+import { initRecovery, discardRecovery } from './recovery.js';
 import { state, svgIcon, on, emit, h, $, $$, initFonts, undo, redo, canUndo, canRedo, findObject, toast, fmtPages } from './core.js';
 import { initViewer, setZoom, fitWidth, scrollToPage, setViewMode, getViewMode } from './viewer.js';
 import { initTools, setTool, removeObject, nudge, flushNudge, duplicateObject, armSignature, placeImage, placeSignatureInRect, select } from './tools.js';
@@ -108,9 +111,11 @@ on('doc-closed', () => { document.body.classList.add('is-empty'); updateDocName(
 on('pages-changed', updateDocName);
 on('saved', updateDocName);
 on('doc-switched', updateDocName);
+on('protection', updateDocName);
+var MENU_LOCK = '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>';
 function updateDocName() {
   const el = $('#docName');
-  el.replaceChildren(h('b', {}, state.docName || ''), state.pages.length ? '  ' + fmtPages(state.pages.length) : '');
+  el.replaceChildren(state.password ? h('span', { class: 'doc-lock', title: 'Protégé par un mot de passe à l\'enregistrement' }, svgIcon(MENU_LOCK)) : '', h('b', {}, state.docName || ''), state.pages.length ? '  ' + fmtPages(state.pages.length) : '');
   el.title = state.docName;
   document.title = state.docName ? state.docName + ' — Atelier PDF' : 'Atelier PDF';
 }
@@ -245,6 +250,9 @@ const MENU_ICONS = {
   merge: '<path d="M7 4v5a5 5 0 0 0 5 5v6M17 4v5a5 5 0 0 1-5 5"/>',
   split: '<path d="M12 20v-6a5 5 0 0 0-5-5V4M12 14a5 5 0 0 1 5-5V4"/>',
   numbers: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M10 17h4M12 17v-5l-1.5 1"/>',
+  watermark: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 16l8-8M8 11l3-3M13 16l3-3"/>',
+  protect: MENU_LOCK,
+  ocr: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/>',
   newwin: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18"/>',
   print: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
   images: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
@@ -281,6 +289,9 @@ mainMenu.addEventListener('click', async e => {
   if (act === 'close') closeTab();
   if (act === 'merge') openMergeDialog();
   if (act === 'split') (await import('./split.js')).openSplitDialog();
+  if (act === 'watermark') (await import('./watermark.js')).openWatermarkDialog();
+  if (act === 'protect') openProtectDialog();
+  if (act === 'ocr') openOcrDialog();
   if (act === 'numbers') (await import('./numbering.js')).openNumberingDialog();
   if (act === 'help') showHelp();
   if (act === 'about') showAbout();
@@ -383,8 +394,8 @@ if (isAndroidApp) {
     const t = toast('Préparation du PDF…', { duration: 60000 });
     try {
       const { buildPdf, fileName } = await import('./export.js');
-      const bytes = await buildPdf(null); t.remove();
-      if (await saveBlob(new Blob([bytes], { type: 'application/pdf' }), fileName('-modifié'), { choose: true })) state.dirty = false;
+      const bytes = await sealed(await buildPdf(null)); t.remove();
+      if (await saveBlob(new Blob([bytes], { type: 'application/pdf' }), fileName('-modifié'), { choose: true })) { state.dirty = false; emit('saved'); }
     } catch (e) { console.error(e); t.remove(); toast('L\'enregistrement n\'a pas abouti : ' + (e.message || e), { error: true, duration: 9000 }); }
   };
   for (const el of document.querySelectorAll('[data-act="saveas-android"]')) el.hidden = false;
@@ -417,7 +428,10 @@ if (isAndroidApp) {
     if (document.body.classList.contains('sidebar-open')) { document.body.classList.remove('sidebar-open'); return true; }
     if (state.editing || state.selected) { select(null); return true; }
     if (state.tool !== 'select') { setTool('select'); return true; }
-    if (anyDirty()) return !(await confirmDialog({ title: 'Quitter Atelier PDF ?', text: 'Des modifications n\'ont pas été enregistrées.', ok: 'Quitter sans enregistrer', danger: true }));
+    if (anyDirty()) {
+      if (!await confirmDialog({ title: 'Quitter Atelier PDF ?', text: 'Des modifications n\'ont pas été enregistrées.', ok: 'Quitter sans enregistrer', danger: true })) return true;
+      await discardRecovery();
+    }
     return false;
   });
 }
@@ -508,6 +522,8 @@ function showHelp() {
       h('p', {}, h('b', {}, 'Annoter : '), 'flèches, cercles, traits, notes et tampons (« Lu et approuvé », « Urgent », « Reçu le… »).'),
       h('p', {}, h('b', {}, 'Pages : '), 'faites glisser les miniatures pour les réordonner ; cochez-les pour les pivoter, dupliquer, supprimer ou les télécharger seules.'),
       h('p', {}, h('b', {}, 'Plusieurs fichiers : '), 'menu ⋮ › Fusionner des PDF, Diviser le PDF (toutes les N pages, ou « 1-3, 4-6, 9 » pour trois fichiers d\'un coup), Numéroter les pages.'),
+      h('p', {}, h('b', {}, 'Protéger et marquer : '), 'menu ⋮ › Protéger par un mot de passe (le PDF est chiffré), Filigrane (« COPIE », « CONFIDENTIEL »…).'),
+      h('p', {}, h('b', {}, 'Scans : '), 'menu ⋮ › Rendre les scans cherchables ajoute le texte lu, invisible, au PDF : on peut ensuite le rechercher et le copier partout.'),
       h('p', {}, h('b', {}, 'Affichage : '), 'le bouton à deux pages, à côté du zoom, montre deux pages côte à côte (ou en livret, couverture seule) sur un grand écran.')),
     h('dl', { class: 'kbd-list' }, ...keys.flatMap(([a, b]) => [h('dt', {}, h('kbd', {}, a)), h('dd', {}, b)])),
   ] });
@@ -549,5 +565,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !isA
     } catch { /* stockage indisponible (navigation privée) : pas de message */ }
   });
 }
+
+initRecovery(); // travail interrompu la dernière fois ?
 
 window.__atelier = { state, findObject }; // utile pour le débogage

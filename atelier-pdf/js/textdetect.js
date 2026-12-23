@@ -9,6 +9,12 @@ const nativeKey = p => p.src ? p.src + '|' + p.index : null;
 const ocrKey = p => p.src ? 'o|' + p.src + '|' + p.index : 'o|' + p.id;
 
 export const hasOcr = p => ocrCache.has(ocrKey(p));
+/** Repère du texte invisible ajouté par Atelier PDF sur les scans (voir ocrlayer.js). */
+export const OCR_TAG = 'AtelierOCR';
+const HIGH = /[A-Z0-9bdfhklt'ÀÂÉÈÊËÎÏÔÙÛÇ]/;
+/** Lectures déjà faites, à garder avec un travail en cours (récupération) : [[clé, lignes]]. */
+export const exportOcr = pages => [...new Set(pages.map(ocrKey))].filter(k => ocrCache.has(k)).map(k => [k, ocrCache.get(k)]);
+export const importOcr = list => { for (const [k, v] of list || []) ocrCache.set(k, v); };
 
 /* ------------------------------------------------ polices */
 export function mapFont(name = '', family = '', flags = {}) {
@@ -30,13 +36,14 @@ export function mapFont(name = '', family = '', flags = {}) {
 }
 
 /* ------------------------------------------------ texte natif */
+let nLayer = 0;
 async function nativeLines(page) {
   const key = nativeKey(page);
   if (!key) return [];
   if (nativeCache.has(key)) return nativeCache.get(key);
   const src = state.sources.get(page.src);
   const pdfPage = await src.pdf.getPage(page.index + 1);
-  const tc = await pdfPage.getTextContent();
+  const tc = await pdfPage.getTextContent({ includeMarkedContent: true });
   const vp = pdfPage.getViewport({ scale: 1 });
   try { await pdfPage.getOperatorList(); } catch {}
   const fontInfo = new Map();
@@ -46,17 +53,23 @@ async function nativeLines(page) {
     try { if (pdfPage.commonObjs.has(fn)) { const f = pdfPage.commonObjs.get(fn); fi = { name: f.name || f.fallbackName || '', bold: !!f.bold, italic: !!f.italic, black: !!f.black }; } } catch {}
     fontInfo.set(fn, fi); return fi;
   };
-  const items = [];
+  const items = [], tags = [];
+  let layer = 0; // paragraphe du texte invisible d'Atelier PDF (0 : texte ordinaire)
   for (const it of tc.items) {
+    if (it.type?.startsWith('beginMarkedContent')) { tags.push(layer); if (it.tag === OCR_TAG) layer = ++nLayer; continue; }
+    if (it.type === 'endMarkedContent') { layer = tags.pop() || 0; continue; }
     if (!it.str || !it.transform) continue;
     const tx = pdfjsLib.Util.transform(vp.transform, it.transform);
     if (Math.abs(Math.atan2(tx[1], tx[0])) > 0.02 || tx[0] < 0) continue; // texte incliné ou retourné
     const size = Math.hypot(tx[2], tx[3]);
     const style = tc.styles[it.fontName] || {};
     if (size < 2 || style.vertical) continue;
-    items.push({ x: tx[4], base: tx[5], w: it.width, size, str: it.str, fontName: it.fontName, family: style.fontFamily || '', ascent: style.ascent || 0.8 });
+    items.push({ x: tx[4], base: tx[5], w: it.width, size, str: it.str, fontName: it.fontName, family: style.fontFamily || '', ascent: style.ascent || 0.8, layer });
   }
-  const lines = groupItemsIntoLines(items).map(L => {
+  const groups = new Map(); // le texte lu sur un scan n'est jamais mêlé au vrai texte
+  for (const it of items) { if (!groups.has(it.layer)) groups.set(it.layer, []); groups.get(it.layer).push(it); }
+  const lines = [...groups].flatMap(([para, its]) => groupItemsIntoLines(its).map(L => (para ? { ...L, para, scan: true } : L))).map(L => {
+    if (L.scan) return scanLine(L);
     const fi = info(L.fontName);
     const f = mapFont(fi.name, L.family, fi);
     return { ...L, ...f };
@@ -64,6 +77,17 @@ async function nativeLines(page) {
   nativeCache.set(key, lines);
   return lines;
 }
+
+/** Ligne de texte invisible relue dans un PDF déjà rendu cherchable : même forme que le résultat de la lecture du scan. */
+function scanLine(L) {
+  const asc = HIGH.test(L.text), top = L.base - L.size * (asc ? 0.76 : 0.53), bottom = L.base + L.size * 0.22;
+  const words = [];
+  if (L.cx) for (const m of L.text.matchAll(/\S+/g)) words.push({ text: m[0], conf: 90, x0: L.cx[m.index], x1: L.cx[m.index + m[0].length] ?? L.x + L.w, y0: top, y1: bottom });
+  return { x: L.x, w: L.w, base: L.base, size: L.size, top, bottom, text: L.text, font: 'helvetica', bold: false, italic: false,
+    para: L.para, ocr: true, words, conf: 90, asc };
+}
+/** Texte déjà présent dans le PDF, même si la page a aussi été lue comme un scan. */
+export const nativeTextLines = page => nativeLines(page);
 
 let measureCtx = null;
 /** Position relative (0..1) du début de chaque caractère dans un fragment de texte. */
@@ -178,10 +202,18 @@ export async function pageRaster(page, scale) {
 }
 
 export async function runOcr(page, onProgress) {
+  const scale = clamp(3400 / Math.max(page.w, page.h), 2, 5);
+  // l'image peut être rendue plus petite que demandé (mémoire d'un téléphone) : on garde son échelle réelle
+  const r = await pageRaster(page, scale);
+  const kept = await recognizeCanvas(r.canvas, r.scale, onProgress);
+  ocrCache.set(ocrKey(page), kept);
+  return kept;
+}
+
+/** Lit le texte d'une image ; positions rendues en points (pixels / scale). */
+export async function recognizeCanvas(canvas, scale, onProgress) {
   progressCb = onProgress;
   const worker = await getWorker();
-  const scale = clamp(3400 / Math.max(page.w, page.h), 2, 5);
-  const { canvas } = await pageRaster(page, scale);
   onProgress && onProgress({ status: 'recognizing text', progress: 0 });
   const { data } = await worker.recognize(canvas, {}, { blocks: true, text: false });
   const lines = [];
@@ -263,7 +295,6 @@ export async function runOcr(page, onProgress) {
   progressCb = null;
   // lectures trop incertaines (dessins, pictogrammes, QR codes…) : écartées
   const kept = lines.filter(L => (L.conf ?? 100) >= 50 || (L.text.match(/\p{L}{4,}/gu) || []).length >= 2 && (L.conf ?? 100) >= 40);
-  ocrCache.set(ocrKey(page), kept);
   return kept;
 }
 
@@ -272,7 +303,7 @@ export async function getLines(page) {
   const o = ocrCache.get(ocrKey(page));
   if (o) return { lines: o, kind: 'ocr' };
   const n = await nativeLines(page);
-  return { lines: n, kind: n.length ? 'native' : 'none' };
+  return { lines: n, kind: !n.length ? 'none' : n.every(l => l.ocr) ? 'ocr' : 'native' };
 }
 
 export async function getBlocks(page) {

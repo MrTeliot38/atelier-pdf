@@ -2,6 +2,7 @@
 import { savedToast, state, emit, h, toast, svgIcon, downloadBlob } from './core.js';
 import { modal } from './ui.js';
 import { buildPdf, buildFlatPdf, downloadPdf } from './export.js';
+import { sealed } from './protect.js';
 import { canShareFiles, shareBlob, isAndroidApp } from './platform.js';
 
 const desktop = window.atelierDesktop;
@@ -13,7 +14,7 @@ export async function savePdf(as = false) {
   if (!desktop) return downloadPdf();
   const t = toast('Enregistrement…', { duration: 60000 });
   try {
-    const bytes = await buildPdf();
+    const bytes = await sealed(await buildPdf());
     let p = state.filePath;
     if (as || !p) {
       t.remove();
@@ -55,7 +56,7 @@ export function openShareDialog() {
   const fileName = () => { let n = name.value.trim() || 'document.pdf'; if (!/\.pdf$/i.test(n)) n += '.pdf'; return n.replace(/[\\/:*?"<>|]+/g, '-'); };
   const subject = () => fileName().replace(/\.pdf$/i, '');
   const body = () => `Bonjour,\r\n\r\nVeuillez trouver ci-joint le document « ${subject()} ».\r\n\r\nBien cordialement,\r\n`;
-  const bytes = () => flat ? buildFlatPdf() : buildPdf();
+  const bytes = async () => sealed(await (flat ? buildFlatPdf() : buildPdf()));
 
   let busy = false;
   const run = (label, fn) => async () => {

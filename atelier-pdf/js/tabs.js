@@ -20,6 +20,8 @@ placeBar();
 
 export const tabCount = () => tabs.length;
 export const anyDirty = () => tabs.some(t => (t === active ? state.dirty : t.dirty));
+/** Documents ouverts, avec leur état à jour (récupération du travail). */
+export const openDocs = () => tabs.map(t => (t === active ? { id: t.id, active: true, pages: state.pages, formValues: state.formValues, docName: state.docName, filePath: state.filePath, password: state.password, dirty: state.dirty || !!state.editing } : t));
 const nameOf = t => (t === active ? state.docName : t.docName) || 'Document';
 const pagesOf = t => (t === active ? state.pages : t.pages);
 
@@ -27,7 +29,7 @@ const pagesOf = t => (t === active ? state.pages : t.pages);
 function stash() {
   if (!active) return;
   Object.assign(active, {
-    pages: state.pages, formValues: state.formValues, docName: state.docName, filePath: state.filePath, recentId: state.recentId, dirty: state.dirty,
+    pages: state.pages, formValues: state.formValues, docName: state.docName, filePath: state.filePath, recentId: state.recentId, password: state.password, dirty: state.dirty,
     zoom: state.zoom, currentPage: state.currentPage, scrollTop: mat.scrollTop, scrollLeft: mat.scrollLeft,
     selectedPages: new Set(state.selectedPages), history: exportHistory(),
   });
@@ -36,7 +38,7 @@ function stash() {
 function show(t) {
   if (state.editing) document.activeElement?.blur?.();
   active = t;
-  Object.assign(state, { pages: t.pages, formValues: t.formValues, docName: t.docName, filePath: t.filePath, recentId: t.recentId, dirty: t.dirty,
+  Object.assign(state, { pages: t.pages, formValues: t.formValues, docName: t.docName, filePath: t.filePath, recentId: t.recentId, password: t.password || null, dirty: t.dirty,
     zoom: t.zoom, currentPage: t.currentPage, selected: null, editing: null });
   state.selectedPages = new Set(t.selectedPages);
   importHistory(t.history);
@@ -51,11 +53,11 @@ function show(t) {
 export function openTab(res, { quiet = false } = {}) {
   const prev = active;
   stash();
-  const t = { id: uid('t'), pages: res.pages, docName: res.docName, filePath: res.filePath, dirty: false, formValues: ensureFormValues(res.pages, {}) };
+  const t = { id: uid('t'), pages: res.pages, docName: res.docName, filePath: res.filePath, password: res.password || null, dirty: false, formValues: ensureFormValues(res.pages, res.formValues || {}) };
   const at = prev ? tabs.indexOf(prev) + 1 : tabs.length;
   tabs.splice(at, 0, t);
   active = t;
-  Object.assign(state, { pages: t.pages, formValues: t.formValues, docName: t.docName, filePath: t.filePath, recentId: null, selected: null, editing: null });
+  Object.assign(state, { pages: t.pages, formValues: t.formValues, docName: t.docName, filePath: t.filePath, password: t.password, recentId: null, selected: null, editing: null });
   state.selectedPages = new Set();
   emit('doc-opened');
   resetHistory();
@@ -123,6 +125,7 @@ export function mergeTabInto(from, into) {
   const pages = clonePages(from.pages);
   Object.assign(state.formValues, Object.fromEntries(Object.entries(from.formValues).filter(([k]) => !(k in state.formValues))));
   insertPages(pages, 'end');
+  if (!state.password && from.password) { state.password = from.password; emit('protection'); } // un contenu protégé le reste
   commit(); emit('pages-changed');
   tabs.splice(tabs.indexOf(from), 1);
   render();
@@ -174,8 +177,9 @@ export function openMergeDialog() {
     for (const e of sel) {
       if (e.kind === 'tab') {
         added.push(...clonePages(e.tab.pages));
+        if (!state.password && e.tab.password) { state.password = e.tab.password; emit('protection'); }
         for (const [k, v] of Object.entries(e.tab.formValues)) if (!(k in state.formValues)) state.formValues[k] = v;
-      } else added.push(...e.res.pages);
+      } else { added.push(...e.res.pages); if (!state.password && e.res.password) { state.password = e.res.password; emit('protection'); } }
     }
     insertPages(added, where);
     commit(); emit('pages-changed');

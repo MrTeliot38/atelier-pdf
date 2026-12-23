@@ -1,0 +1,9 @@
+{
+  "name": "atelier-pdf-tests",
+  "private": true,
+  "description": "Tests automatiques d'Atelier PDF (dans un vrai navigateur, sur des documents fabriqués)",
+  "license": "MIT",
+  "type": "module",
+  "scripts": { "test": "node --test --test-concurrency=1" },
+  "devDependencies": { "playwright-core": "^1.66.1" }
+}

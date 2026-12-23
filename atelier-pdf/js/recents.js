@@ -191,8 +191,8 @@ export async function openRecentsDialog() {
       try { cb.checked ? localStorage.removeItem(OFF_KEY) : localStorage.setItem(OFF_KEY, '1'); } catch {}
       if (!cb.checked) { await clearAll(); fill(); }
     } });
-    body.push(h('label', { class: 'check-row', style: { marginTop: '14px' } }, cb, ' Garder une copie des derniers PDF ouverts sur cet appareil'),
-      h('p', { class: 'help', style: { margin: '4px 0 0' } }, `Les ${MAX} derniers au plus, rien n'est envoyé sur internet.`));
+    body.push(h('label', { class: 'check-row', style: { marginTop: '14px' } }, cb, ' Garder sur cet appareil une copie des derniers PDF ouverts et du travail non enregistré'),
+      h('p', { class: 'help', style: { margin: '4px 0 0' } }, `Les ${MAX} derniers au plus. La copie du travail en cours permet de le reprendre si l'application se ferme brutalement. Rien n'est envoyé sur internet.`));
   }
   m = modal({ title: 'Fichiers récents', width: 520, body: h('div', {}, ...body), foot: [clearBtn, h('button', { class: 'btn primary', type: 'button', onclick: () => m.close() }, 'Fermer')] });
   fill();

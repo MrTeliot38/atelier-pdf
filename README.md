@@ -44,18 +44,13 @@ Les versions **Microsoft Store** (« Atelier PDF Libre ») et **Google Play** ne
 
 Politique de confidentialité complète : [CONFIDENTIALITE.md](CONFIDENTIALITE.md).
 
-## Code signing policy
+## Signature des versions
 
-*Politique de signature du code — résumé en français : les versions Windows sont signées gratuitement par SignPath, avec un certificat de SignPath Foundation ; chaque signature est approuvée à la main par le responsable du projet, à partir d'une construction automatique de ce dépôt.*
+- **Windows, Microsoft Store** (« Atelier PDF Libre ») : paquet signé par Microsoft.
+- **Windows, installateur `.exe`** de la page des versions : **non signé** pour le moment. Windows peut donc afficher « Windows a protégé votre ordinateur » : « Informations complémentaires » › « Exécuter quand même ». L'empreinte SHA-256 de chaque fichier est indiquée dans les notes de version, pour vérifier votre téléchargement.
+- **Android** : APK signé avec la clé du projet.
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-
-- **Committers and reviewers**: [MrTeliot38](https://github.com/MrTeliot38) (sole maintainer; outside contributions are reviewed before merging)
-- **Approvers**: [MrTeliot38](https://github.com/MrTeliot38)
-
-Only binaries built by the project's GitHub Actions workflow from the source code in this repository are signed, and every signing request is approved manually.
-
-**Privacy policy**: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. The only network request it can make is the update check described above (a read-only request to the GitHub releases API of this repository), performed only on user request or, if the user enables it, once a week.
+*The Windows installer (`.exe`) is currently **not** code-signed; the Microsoft Store package is signed by Microsoft, and the Android APK is signed with the project key. SHA-256 checksums are published with each release.*
 
 ## Licence
 

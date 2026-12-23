@@ -218,6 +218,8 @@ function addRecent(p) {
 }
 
 /* ---------------- fenêtres : une par document ---------------- */
+let quitting = false; // l'application entière se ferme (mise à jour, arrêt demandé)
+app.on('before-quit', () => { quitting = true; });
 const wins = new Map(); // webContents.id -> { win, ready, queue: [], dirty, hasDoc }
 const fileArgs = argv => argv.slice(1).filter(a => !a.startsWith('-') && /\.(pdf|png|jpe?g|webp)$/i.test(a) && fs.existsSync(a));
 const firstFiles = fileArgs(process.argv);
@@ -272,7 +274,13 @@ function createWindow() {
       type: 'question', buttons: ['Fermer sans enregistrer', 'Annuler'], defaultId: 1, cancelId: 1,
       title: 'Atelier PDF', message: 'Des documents ont des modifications non enregistrées.', detail: 'Repérez les onglets marqués d\'un point jaune et utilisez « Enregistrer » (Ctrl+S) pour les conserver.',
     });
-    if (r === 1) e.preventDefault();
+    e.preventDefault();
+    if (r === 1) { quitting = false; return; }
+    // fermeture voulue : la copie de secours du travail est effacée avant de fermer
+    info.dirty = false;
+    info.closeNow = () => { info.closeNow = null; if (win.isDestroyed()) return; if (quitting) app.quit(); else win.close(); };
+    win.webContents.send('discard');
+    setTimeout(() => info.closeNow?.(), 1500);
   });
   win.on('focus', () => { lastFocused = id; });
   win.on('closed', () => { wins.delete(id); if (lastFocused === id) lastFocused = null; });
@@ -345,6 +353,9 @@ ipcMain.handle('fonts:read', guard(async (_e, p) => {
   return fs.promises.readFile(p);
 }));
 ipcMain.on('dirty', guardOn((e, d) => { const i = infoOf(e.sender); if (i) i.dirty = !!d; }));
+ipcMain.on('discarded', guardOn(e => infoOf(e.sender)?.closeNow?.()));
+// travail repris après une fermeture brutale : seul un fichier déjà ouvert par la personne (liste des récents) redevient modifiable
+ipcMain.handle('recover-path', guard((_e, p) => { const ok = okFile(p) && loadRecents().some(r => r.path === p); if (ok) allow(p); return ok ? p : null; }));
 ipcMain.on('has-doc', guardOn((e, d) => { const i = infoOf(e.sender); if (i) i.hasDoc = !!d; }));
 ipcMain.on('renderer-ready', guardOn(e => { const i = infoOf(e.sender); if (!i) return; i.ready = true; i.queue.splice(0).forEach(p => sendFile(i, p)); }));
 ipcMain.on('allow-path', guardOn((_e, p) => { if (okFile(p)) { allow(p); addRecent(p); } }));

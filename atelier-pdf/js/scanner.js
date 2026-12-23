@@ -6,6 +6,7 @@ import { isAndroidApp, isDesktopApp, saveBlob, shareBlob, canShareFiles, pushBac
 import { confirmDialog } from './ui.js';
 
 const I = {
+  text: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/>',
   camera: '<path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/>',
   gallery: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
   flash: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
@@ -650,6 +651,25 @@ async function generate() {
   }
 }
 
+/** Ajoute au PDF le texte lu sur les pages (invisible, sélectionnable). */
+async function readText() {
+  const R = S.result, signal = { stop: false };
+  const bar = h('div', {}), label = h('p', { class: 'scan-lead' }, 'Préparation de la lecture…');
+  frame('busy', { title: 'Lecture du texte', left: h('span'), body: [h('div', { class: 'scan-busy' }, h('span', { class: 'spinner big' }), label, h('div', { class: 'progress' }, bar),
+    btn('Annuler', () => { signal.stop = true; label.textContent = 'Arrêt après cette page…'; }, 'ghost'))] });
+  try {
+    const { makeSearchable } = await import('./ocrlayer.js');
+    const r = await makeSearchable(R.bytes, (i, n, m) => {
+      label.textContent = `Page ${i + 1} sur ${n}…`;
+      bar.style.width = Math.round((i + (m.status === 'recognizing text' ? m.progress * 0.8 : m.status === 'refining' ? 0.8 + m.progress * 0.2 : 0)) / n * 100) + '%';
+    }, signal);
+    if (!S) return;
+    if (r && r.words) { R.bytes = r.bytes; R.text = true; S.exported = false; }
+    else if (r) toast('Aucun texte lisible n\'a été trouvé.');
+  } catch (e) { console.error(e); toast('La lecture du texte a échoué.', { error: true }); }
+  if (S) showDone();
+}
+
 /* ------------------------------------------------------------ PDF prêt : partager */
 function showDone() {
   const R = S.result;
@@ -670,6 +690,7 @@ function showDone() {
       else { downloadBlob(blob(), fileName()); S.exported = true; toast('PDF téléchargé.'); }
     } catch (e) { console.error(e); toast('L\'enregistrement n\'a pas abouti.', { error: true }); }
   } }, svgIcon(I.save), h('span', {}, h('b', {}, isAndroidApp ? 'Enregistrer sur le téléphone' : 'Télécharger'), h('small', {}, isAndroidApp ? 'Choisissez le dossier : Téléchargements, Documents, Drive…' : 'Dans le dossier des téléchargements'))));
+  if (!R.text) actions.push(h('button', { class: 'scan-act', type: 'button', onclick: () => readText() }, svgIcon(I.text), h('span', {}, h('b', {}, 'Rendre le texte cherchable'), h('small', {}, 'Lit le texte des pages : on pourra le rechercher et le copier'))));
   if (S.onEdit) actions.push(h('button', { class: 'scan-act', type: 'button', onclick: async () => {
     const file = new File([R.bytes], fileName(), { type: 'application/pdf' });
     const cb = S.onEdit; S.exported = true;
@@ -685,7 +706,7 @@ function showDone() {
         first ? h('img', { class: 'scan-done-thumb', src: first.thumb, alt: '' }) : null,
         h('div', { class: 'scan-done-info' },
           h('label', { class: 'lbl' }, 'Nom du document'), name,
-          h('p', { class: 'help' }, `${R.pages} page${R.pages > 1 ? 's' : ''} · ${fmtSize(R.bytes.length)} · qualité ${QUALITIES[R.quality].label.toLowerCase()}`))),
+          h('p', { class: 'help' }, `${R.pages} page${R.pages > 1 ? 's' : ''} · ${fmtSize(R.bytes.length)} · qualité ${QUALITIES[R.quality].label.toLowerCase()}${R.text ? ' · texte cherchable' : ''}`))),
       h('div', { class: 'scan-acts' }, actions),
       h('div', { class: 'row scan-done-more' },
         btn('Changer la qualité', () => showQuality(), 'ghost'),
