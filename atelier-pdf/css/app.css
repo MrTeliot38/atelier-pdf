@@ -199,7 +199,8 @@ body.tool-edit .tblock { outline-color: rgba(36,70,201,.28); }
 body.tool-edit .ocr-banner.show { display: flex; }
 
 /* Objects */
-.obj { position: absolute; touch-action: none; }
+.obj { position: absolute; touch-action: pan-x pan-y; }
+.obj.is-selected { touch-action: none; }
 .obj.cover { pointer-events: none; }
 .obj.text svg { width: 100%; height: 100%; overflow: visible; stroke: none; fill: currentColor; display: block; }
 .obj.text svg text { stroke: none; white-space: pre; }
@@ -979,3 +980,60 @@ body:not(.tool-select) .sel-layer { display: none; }
 .recover-row span { display: grid; }
 .menu-lang { border-top: 0; margin-top: 0; padding-top: 0; }
 .protect-form { display: grid; gap: 12px; }
+
+/* ---------- Organiser les pages : toutes les pages en grille ---------- */
+.org-only { display: none !important; }
+.btn-organize { margin: 0 10px 8px 14px; justify-content: center; gap: 8px; }
+.btn-organize svg { width: 16px; height: 16px; }
+.selbar .lbl { display: none; }
+.thumbs.multi-drag .thumb:not(.is-selected) { opacity: .55; }
+.thumbs.multi-drag .thumb.is-selected:not(.sortable-chosen) { opacity: .35; }
+@media (pointer: coarse) {
+  .thumb-check { opacity: 1; }
+  .thumb-actions { opacity: 1; }
+  .thumb-actions button:not(.thumb-more) { display: none; }
+  .thumb-actions .thumb-more { width: 34px; height: 34px; }
+  .thumb-check { width: 30px; height: 30px; }
+}
+.page-menu { position: fixed; z-index: 60; max-height: calc(100dvh - 16px); overflow-y: auto; }
+.page-menu-title { padding: 6px 12px; font-size: 13px; color: var(--muted); }
+.page-menu .menu-group { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.page-menu button { display: flex; align-items: center; gap: 12px; }
+.page-menu button:disabled { opacity: .4; cursor: default; }
+.page-menu button.danger { color: var(--danger); }
+.page-menu svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+body.organizing .toolstrip, body.organizing .ctxbar, body.organizing .zoomfab, body.organizing .inspector, body.organizing .statusbar,
+body.organizing .sidebar-fold, body.organizing .btn-organize, body.organizing .sidebar-hint { display: none !important; }
+body.organizing .org-only { display: revert !important; }
+body.organizing .sidebar { display: flex; position: absolute; inset: 0; width: auto; border: 0; box-shadow: none; z-index: 20; }
+body.organizing .sidebar-head { padding: 12px 20px 4px; gap: 8px; flex-wrap: wrap; }
+body.organizing .sidebar-head h2 { font-size: 18px; margin: 0; color: var(--ink); }
+body.organizing #addMenu { top: 50px; right: 20px; }
+.org-help { margin: 0; padding: 0 20px 8px; font-size: 13.5px; color: var(--muted); }
+body.organizing .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 22px 12px; padding: 12px 20px 28px; align-content: start; }
+body.organizing .thumb { cursor: grab; }
+body.organizing .thumb-box { width: 176px; min-height: 218px; }
+body.organizing .thumb canvas { max-width: 160px; max-height: 210px; }
+body.organizing .thumb-actions { right: calc(50% - 88px); }
+body.organizing .thumb-actions { opacity: 1; }
+body.organizing .thumb-actions button:not(.thumb-more) { opacity: 0; }
+body.organizing .thumb:hover .thumb-actions button { opacity: 1; }
+body.organizing .thumb-num { font-size: 14px; font-weight: 700; color: var(--ink); }
+body.organizing .selbar { order: 9; flex-direction: row; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0; padding: 10px 20px calc(10px + var(--sab)); border-radius: 0; border-top: 1px solid var(--line); font-size: 14px; }
+body.organizing .selbar .lbl { display: inline; font-weight: 400; }
+body.organizing .selbar .btn { width: auto; padding: 0 10px; gap: 6px; }
+@media (max-width: 860px) {
+  body.organizing .sidebar-head { padding: 10px 12px 4px; }
+  body.organizing .sidebar-head h2 { flex: 1 0 100%; }
+  .org-help { padding: 0 12px 6px; }
+  body.organizing .thumbs { grid-template-columns: repeat(auto-fill, minmax(106px, 1fr)); gap: 14px 6px; padding: 8px 10px 24px; }
+  body.organizing .thumb-box { width: 110px; min-height: 144px; }
+  body.organizing .thumb canvas { max-width: 100px; max-height: 136px; }
+  body.organizing .thumb-actions { right: calc(50% - 55px); }
+  body.organizing .selbar { padding: 8px 10px calc(8px + var(--sab)); gap: 4px; }
+  body.organizing .selbar .btn { flex-direction: column; height: 48px; padding: 2px 7px; gap: 1px; font-size: 11.5px; }
+}
+/* glisser une page vers le bord ne doit pas déclencher « page précédente » ni l'actualisation du navigateur */
+html, body, .thumbs, .mat { overscroll-behavior: none; }
+/* la miniature peut être redessinée pendant un appui : c'est son cadre, stable, qui reçoit le geste */
+.thumb canvas { pointer-events: none; }

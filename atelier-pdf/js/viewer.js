@@ -116,16 +116,22 @@ function pinchZoom() {
   let g = null;
   const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
   const mid = (a, b) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
+  let targets = [];
   mat.addEventListener('touchstart', e => {
-    if (e.touches.length !== 2 || !state.pages.length) return;
+    if (g && e.touches.length === 1) finish(); // geste précédent resté sans fin : on repart d'un affichage normal
+    if (g || e.touches.length !== 2 || !state.pages.length) return;
     const [a, b] = e.touches, m = mid(a, b), r = mat.getBoundingClientRect();
     g = { d0: Math.max(10, dist(a, b)), m0: m, k: 1, dx: 0, dy: 0, r, ox: mat.scrollLeft + m.x - r.left, oy: mat.scrollTop + m.y - r.top };
     pagesEl.style.transformOrigin = `${g.ox}px ${g.oy}px`;
     pagesEl.style.willChange = 'transform';
     document.body.classList.add('pinching');
+    // un élément touché peut être redessiné (donc retiré de la page) pendant le geste : ses événements
+    // n'atteignent alors plus « mat », il faut les écouter sur l'élément lui-même
+    targets = [...new Set([a.target, b.target])];
+    for (const t of targets) { t.addEventListener('touchmove', move, { passive: false }); t.addEventListener('touchend', end); t.addEventListener('touchcancel', end); }
     emit('pinch-start');
   }, { passive: true });
-  mat.addEventListener('touchmove', e => {
+  const move = e => {
     if (!g) return;
     if (e.touches.length < 2) return;
     e.preventDefault();
@@ -133,15 +139,20 @@ function pinchZoom() {
     g.k = clamp(dist(a, b) / g.d0, 0.25 / state.zoom, 4 / state.zoom);
     g.dx = m.x - g.m0.x; g.dy = m.y - g.m0.y;
     pagesEl.style.transform = `translate(${g.dx}px, ${g.dy}px) scale(${g.k})`;
-  }, { passive: false });
+  };
   const end = e => {
-    if (!g || e.touches.length >= 2) return;
+    if (g && e.touches.length < 2) finish();
+  };
+  const finish = () => {
+    for (const t of targets) { t.removeEventListener('touchmove', move); t.removeEventListener('touchend', end); t.removeEventListener('touchcancel', end); }
+    targets = [];
     const { k, dx, dy, ox, oy, m0, r } = g; g = null;
     pagesEl.style.transform = ''; pagesEl.style.transformOrigin = ''; pagesEl.style.willChange = '';
     document.body.classList.remove('pinching');
     if (Math.abs(k - 1) > 0.02) zoomAt(state.zoom * k, ox, oy, m0.x + dx - r.left, m0.y + dy - r.top);
     else { mat.scrollLeft -= dx; mat.scrollTop -= dy; }
   };
+  mat.addEventListener('touchmove', move, { passive: false });
   mat.addEventListener('touchend', end); mat.addEventListener('touchcancel', end);
 }
 

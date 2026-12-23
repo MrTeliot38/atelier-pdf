@@ -12,8 +12,12 @@ let lastClicked = null;
 
 export function initPagesPanel() {
   sortable = new window.Sortable(list, {
-    animation: 150, delay: 120, delayOnTouchOnly: true, ghostClass: 'sortable-ghost', chosenClass: 'sortable-chosen',
+    forceFallback: true, fallbackTolerance: 5, animation: 180, delay: 180, delayOnTouchOnly: true, touchStartThreshold: 6, ghostClass: 'sortable-ghost', chosenClass: 'sortable-chosen',
+    filter: 'button', preventOnFilter: false, scrollSensitivity: 90, scrollSpeed: 16,
+    // plusieurs pages cochées : elles partent toutes ensemble, les autres s'effacent un peu pendant le trajet
+    onStart: ev => { const p = state.pages[ev.oldIndex]; list.classList.toggle('multi-drag', state.selectedPages.has(p.id) && state.selectedPages.size > 1); },
     onEnd: ev => {
+      list.classList.remove('multi-drag');
       if (ev.oldIndex === ev.newIndex) return;
       const moving = state.pages[ev.oldIndex];
       const multi = state.selectedPages.has(moving.id) && state.selectedPages.size > 1;
@@ -30,14 +34,18 @@ export function initPagesPanel() {
     },
   });
   on('doc-opened', render); on('doc-closed', () => { list.replaceChildren(); thumbCache.clear(); });
+  on('organizing', render);
   on('pages-changed', render); on('objects-changed', updateBadges); on('history', updateBadges);
   // les miniatures suivent les modifications (images déplacées, zones recouvertes…)
   let thumbTimer = 0;
   on('history', () => { clearTimeout(thumbTimer); thumbTimer = setTimeout(refreshThumbs, 400); });
-  on('current-page', id => { list.querySelectorAll('.thumb').forEach(t => t.classList.toggle('is-current', t.dataset.id === id)); const el = list.querySelector(`[data-id="${id}"]`); el && el.scrollIntoView({ block: 'nearest' }); });
+  on('current-page', id => { list.querySelectorAll('.thumb').forEach(t => t.classList.toggle('is-current', t.dataset.id === id)); const el = list.querySelector(`[data-id="${id}"]`); if (el && !state.organizing) el.scrollIntoView({ block: 'nearest' }); });
 
   $('#selBar').addEventListener('click', e => { const b = e.target.closest('[data-sel]'); if (b) selectionAction(b.dataset.sel); });
 }
+
+/** Taille des miniatures : plus grandes dans la vue « Organiser les pages ». */
+const thumbSize = () => (!state.organizing ? [124, 160] : window.innerWidth < 860 ? [100, 136] : [160, 210]);
 
 function render() {
   const frag = document.createDocumentFragment();
@@ -54,17 +62,19 @@ function thumbItem(p, i) {
   const li = h('li', { class: 'thumb' + (state.selectedPages.has(p.id) ? ' is-selected' : '') + (state.currentPage === p.id ? ' is-current' : ''), 'data-id': p.id },
     canvasHost,
     h('div', { class: 'thumb-actions' },
+      h('button', { type: 'button', class: 'thumb-more', title: 'Actions sur cette page', 'aria-label': 'Actions sur la page ' + (i + 1), 'aria-haspopup': 'menu', onclick: e => { e.stopPropagation(); const b = e.currentTarget.getBoundingClientRect(); emit('page-menu', { id: p.id, x: b.left, y: b.bottom + 4 }); } }, svgIcon('<path d="M12 5.5v.1M12 12v.1M12 18.5v.1" stroke-width="3.2"/>')),
       h('button', { type: 'button', title: 'Pivoter à droite', 'aria-label': 'Pivoter la page ' + (i + 1), onclick: e => { e.stopPropagation(); rotatePages([p.id], 90); } }, svgIcon(ICONS.rotr)),
       h('button', { type: 'button', class: 'danger', title: 'Supprimer la page', 'aria-label': 'Supprimer la page ' + (i + 1), onclick: e => { e.stopPropagation(); deletePages([p.id]); } }, svgIcon(ICONS.trash))),
     h('span', { class: 'thumb-num' }, i + 1));
-  const c = thumbFor(p.id, 124, 160);
+  const c = thumbFor(p.id, ...thumbSize());
   canvasHost.append(c);
   if (p.objects.length) canvasHost.append(h('span', { class: 'thumb-badge', title: 'Page modifiée' }));
   check.addEventListener('click', e => { e.stopPropagation(); toggleSelect(p.id, e.shiftKey); });
   li.addEventListener('click', e => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey) return toggleSelect(p.id, e.shiftKey);
+    if (state.organizing || e.ctrlKey || e.metaKey || e.shiftKey) return toggleSelect(p.id, e.shiftKey);
     scrollToPage(p.id);
   });
+  li.addEventListener('contextmenu', e => { e.preventDefault(); if (e.pointerType !== 'touch') emit('page-menu', { id: p.id, x: e.clientX, y: e.clientY }); });
   return li;
 }
 
@@ -75,7 +85,7 @@ function refreshThumbs() {
     const key = JSON.stringify(p.objects.map(o => [o.type, o.asset, o.cover, o.type === 'watermark' ? [o.text, o.style, o.scale, o.color, o.opacity] : 0, Math.round(o.x || 0), Math.round(o.y || 0), Math.round(o.w || 0)]));
     if (li._key === key) continue;
     li._key = key;
-    if (old) old.replaceWith(thumbFor(p.id, 124, 160));
+    if (old) old.replaceWith(thumbFor(p.id, ...thumbSize()));
   }
 }
 function updateBadges() {
@@ -159,6 +169,7 @@ function toggleSelect(id, range) {
   lastClicked = id;
   updateSelection();
 }
+export function selectAllPages() { const all = state.selectedPages.size === state.pages.length; state.selectedPages.clear(); if (!all) state.pages.forEach(p => state.selectedPages.add(p.id)); updateSelection(); }
 export function clearPageSelection() { state.selectedPages.clear(); updateSelection(); }
 function updateSelection() {
   const n = state.selectedPages.size;
@@ -177,7 +188,8 @@ async function selectionAction(act) {
   if (act === 'dup') duplicatePages(ids);
   if (act === 'del') deletePages(ids);
   if (act === 'split') { const { openSplitDialog } = await import('./split.js'); openSplitDialog(); }
-  if (act === 'extract') { const { downloadPdf } = await import('./export.js'); downloadPdf(ids, '-extrait'); }
+  if (act === 'extract') (await import('./organize.js')).extractPages(ids);
+  if (act === 'move') (await import('./organize.js')).askMove(ids);
 }
 
 /* ------------------------------------------------ opérations */

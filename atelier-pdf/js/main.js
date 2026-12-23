@@ -7,6 +7,7 @@ import { state, svgIcon, on, emit, h, $, $$, initFonts, undo, redo, canUndo, can
 import { initViewer, setZoom, fitWidth, scrollToPage, setViewMode, getViewMode } from './viewer.js';
 import { initTools, setTool, removeObject, nudge, flushNudge, duplicateObject, armSignature, placeImage, placeSignatureInRect, select } from './tools.js';
 import { initPagesPanel, insertBlankPage, insertionIndex, clearPageSelection } from './pagesPanel.js';
+import { initOrganize, setOrganizing, openExtractDialog } from './organize.js';
 import { initInspector } from './inspector.js';
 import { openFiles, closeDocument, addImageAsset, imageToPage } from './docs.js';
 import { closeTab, cycle, openMergeDialog, anyDirty, tabCount } from './tabs.js';
@@ -27,7 +28,7 @@ import { commit } from './core.js';
 import { openScanner, isScannerOpen } from './scanner.js';
 import { isAndroidApp, isTouch, saveBlob, onSaveDone, openDownloads, printPdf, onIncomingFiles, initBackButton, defaultPdfStatus, openAppSettings, removeTestPdf } from './platform.js';
 
-const VERSION = '1.15.0';
+const VERSION = '1.16.0';
 const desktop = window.atelierDesktop;
 if (desktop) document.body.classList.add('is-desktop');
 const isMobile = () => window.innerWidth < 860;
@@ -35,7 +36,7 @@ const isMobile = () => window.innerWidth < 860;
 await initFonts();
 initViewer();
 initTools();
-initPagesPanel();
+initPagesPanel(); initOrganize();
 initInspector();
 initPageImages();
 initCtxBar();
@@ -220,7 +221,7 @@ $('#btnImages').onclick = openImageDialog;
 const FOLD_KEY = 'atelierpdf.sidebarFolded';
 let folded = (() => { try { return localStorage.getItem(FOLD_KEY) === '1'; } catch { return false; } })();
 function syncSidebar() {
-  document.body.classList.toggle('sidebar-hidden', folded && !isMobile());
+  document.body.classList.toggle('sidebar-hidden', folded && !isMobile() && !state.organizing);
   $('#btnToggleSidebar').setAttribute('aria-pressed', isMobile() ? document.body.classList.contains('sidebar-open') : !folded);
 }
 function setFolded(v) {
@@ -234,10 +235,11 @@ $('#btnToggleSidebar').onclick = () => {
 $('#btnFoldSidebar').onclick = () => { if (isMobile()) { document.body.classList.remove('sidebar-open'); syncSidebar(); } else setFolded(true); };
 $('#btnUnfoldSidebar').onclick = () => setFolded(false);
 window.addEventListener('resize', syncSidebar);
+on('organizing', syncSidebar);
 on('pages-changed', () => { $('#railCount').textContent = fmtPages(state.pages.length); });
 on('doc-opened', () => { $('#railCount').textContent = fmtPages(state.pages.length); });
 syncSidebar();
-$('#thumbs').addEventListener('click', () => { if (isMobile()) document.body.classList.remove('sidebar-open'); });
+$('#thumbs').addEventListener('click', () => { if (isMobile() && !state.organizing) document.body.classList.remove('sidebar-open'); });
 const updateIndicator = () => {
   const i = state.pages.findIndex(p => p.id === state.currentPage);
   $('#pageIndicator').textContent = i >= 0 ? `Page ${i + 1} sur ${state.pages.length}` : '';
@@ -252,6 +254,8 @@ const MENU_ICONS = {
   recents: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
   merge: '<path d="M7 4v5a5 5 0 0 0 5 5v6M17 4v5a5 5 0 0 1-5 5"/>',
   split: '<path d="M12 20v-6a5 5 0 0 0-5-5V4M12 14a5 5 0 0 1 5-5V4"/>',
+  organize: '<rect x="3" y="3" width="7" height="8" rx="1"/><rect x="14" y="3" width="7" height="8" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 17.5h7M18 14.5l3 3-3 3"/>',
+  extract: '<path d="M6 3h8l4 4v5"/><path d="M14 3v4h4"/><path d="M6 3v18h6"/><path d="M17 14v7M14 18l3 3 3-3"/>',
   numbers: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M10 17h4M12 17v-5l-1.5 1"/>',
   watermark: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 16l8-8M8 11l3-3M13 16l3-3"/>',
   protect: MENU_LOCK,
@@ -292,6 +296,8 @@ mainMenu.addEventListener('click', async e => {
   if (act === 'close') closeTab();
   if (act === 'merge') openMergeDialog();
   if (act === 'split') (await import('./split.js')).openSplitDialog();
+  if (act === 'organize') setOrganizing(true);
+  if (act === 'extract') openExtractDialog();
   if (act === 'watermark') (await import('./watermark.js')).openWatermarkDialog();
   if (act === 'protect') openProtectDialog();
   if (act === 'ocr') openOcrDialog();
@@ -428,6 +434,7 @@ if (isAndroidApp) {
     if (isSearchOpen()) { closeSearch(); return true; }
     const openMenu = $$('.menu').find(m => !m.hidden);
     if (openMenu) { openMenu.hidden = true; return true; }
+    if (state.organizing) { setOrganizing(false); return true; }
     if (document.body.classList.contains('sidebar-open')) { document.body.classList.remove('sidebar-open'); return true; }
     if (state.editing || state.selected) { select(null); return true; }
     if (state.tool !== 'select') { setTool('select'); return true; }
@@ -523,7 +530,7 @@ function showHelp() {
       h('p', {}, h('b', {}, 'Remplir un formulaire : '), 'choisissez « Remplir ». Les champs du PDF, les lignes à compléter et les cases à cocher sont repérés en bleu : cliquez pour écrire ou cocher, Entrée ou Tab passe à la ligne suivante. Un clic ailleurs écrit à cet endroit.'),
       h('p', {}, h('b', {}, 'Cacher une information : '), '« Caviarder » pose un bandeau noir et supprime vraiment le texte dessous à l\'enregistrement (la page devient une image). « Masquer » ne fait que recouvrir.'),
       h('p', {}, h('b', {}, 'Annoter : '), 'flèches, cercles, traits, notes et tampons (« Lu et approuvé », « Urgent », « Reçu le… »).'),
-      h('p', {}, h('b', {}, 'Pages : '), 'faites glisser les miniatures pour les réordonner ; cochez-les pour les pivoter, dupliquer, supprimer ou les télécharger seules.'),
+      h('p', {}, h('b', {}, 'Pages : '), '« Organiser » affiche toutes les pages en grand : glissez-les pour changer l\'ordre, touchez-les pour agir sur plusieurs à la fois. Le bouton ⋮ d\'une page permet de l\'extraire en PDF, de la déplacer, de la pivoter ou de la supprimer.'),
       h('p', {}, h('b', {}, 'Plusieurs fichiers : '), 'menu ⋮ › Fusionner des PDF, Diviser le PDF (toutes les N pages, ou « 1-3, 4-6, 9 » pour trois fichiers d\'un coup), Numéroter les pages.'),
       h('p', {}, h('b', {}, 'Protéger et marquer : '), 'menu ⋮ › Protéger par un mot de passe (le PDF est chiffré), Filigrane (« COPIE », « CONFIDENTIEL »…).'),
       h('p', {}, h('b', {}, 'Scans : '), 'menu ⋮ › Rendre les scans cherchables ajoute le texte lu, invisible, au PDF : on peut ensuite le rechercher et le copier partout.'),

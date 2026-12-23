@@ -16,7 +16,7 @@ Dernière version : **[page des versions](https://github.com/MrTeliot38/atelier-
 
 - **Modifier le document** : corriger un mot ou une phrase dans la police d'origine, déplacer, remplacer ou supprimer une image.
 - **Remplir** les formulaires (champs PDF ou simples lignes), **signer**, **surligner**, **annoter** (flèches, formes, notes, tampons), **masquer** ou **caviarder** définitivement une information.
-- **Pages** : réorganiser, pivoter, dupliquer, supprimer, ajouter des pages blanches, des images ou les pages d'un autre PDF ; **fusionner** plusieurs PDF ; **diviser** un PDF en plusieurs fichiers ; **numéroter** les pages.
+- **Pages** : réorganiser dans une grande vue (glisser une ou plusieurs pages), **extraire** une ou plusieurs pages en PDF, pivoter, dupliquer, supprimer, ajouter des pages blanches, des images ou les pages d'un autre PDF ; **fusionner** plusieurs PDF ; **diviser** un PDF en plusieurs fichiers ; **numéroter** les pages.
 - **Scanner** des documents avec l'appareil photo (Android) ou à partir de photos : redressement, recadrage et nettoyage automatiques.
 - **Protéger** un PDF par un mot de passe (chiffrement AES-256), ajouter un **filigrane** (« COPIE », « CONFIDENTIEL »…).
 - **Rendre les scans cherchables** : le texte est lu sur l'appareil et ajouté, invisible, au PDF.

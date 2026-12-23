@@ -62,6 +62,8 @@
       <button role="menuitem" data-act="scan">Scanner un document…</button>
       <button role="menuitem" data-act="recents" class="only-doc">Fichiers récents…</button>
       <button role="menuitem" data-act="merge" class="only-doc">Fusionner des PDF…</button>
+      <button role="menuitem" data-act="organize" class="only-doc">Organiser les pages…</button>
+      <button role="menuitem" data-act="extract" class="only-doc">Extraire des pages en PDF…</button>
       <button role="menuitem" data-act="split" class="only-doc">Diviser le PDF en plusieurs fichiers…</button>
       <button role="menuitem" data-act="numbers" class="only-doc">Numéroter les pages…</button>
       <button role="menuitem" data-act="watermark" class="only-doc">Filigrane…</button>
@@ -117,7 +119,9 @@
     <button class="sidebar-rail" id="btnUnfoldSidebar" type="button" title="Déplier la liste des pages" aria-label="Déplier la liste des pages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span id="railCount"></span></button>
     <div class="sidebar-head">
       <button class="btn icon small sidebar-fold" id="btnFoldSidebar" type="button" title="Replier la liste des pages" aria-label="Replier la liste des pages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <h2 class="org-only">Organiser les pages</h2>
       <span id="pageCount">0 page</span>
+      <button class="btn small outline org-only" id="btnSelectAll" type="button">Tout sélectionner</button>
       <button class="btn small" id="btnAddPages" aria-haspopup="menu">+ Ajouter</button>
       <div class="menu" id="addMenu" role="menu" hidden>
         <button role="menuitem" data-add="blank">Page blanche</button>
@@ -125,17 +129,21 @@
         <button role="menuitem" data-add="image">Photo ou image…</button>
         <button role="menuitem" data-add="scan">Scanner des pages…</button>
       </div>
+      <button class="btn small primary org-only" id="btnOrganizeDone" type="button">Terminé</button>
     </div>
+    <button class="btn small outline btn-organize" id="btnOrganize" type="button" title="Voir toutes les pages en grand pour les réordonner"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="8" rx="1"/><rect x="14" y="3" width="7" height="8" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Organiser</button>
+    <p class="org-only org-help">Maintenez une page et glissez-la pour changer sa place. Touchez-en plusieurs pour les déplacer, les extraire ou les supprimer ensemble.</p>
     <div class="selbar" id="selBar" hidden>
       <span id="selCount"></span>
       <div class="selbar-actions">
-        <button class="btn icon small" data-sel="rotl" title="Pivoter à gauche"><svg viewBox="0 0 24 24"><path d="M4 4v6h6"/><path d="M4.5 10A8 8 0 1 1 6 16.5"/></svg></button>
-        <button class="btn icon small" data-sel="rotr" title="Pivoter à droite"><svg viewBox="0 0 24 24"><path d="M20 4v6h-6"/><path d="M19.5 10A8 8 0 1 0 18 16.5"/></svg></button>
-        <button class="btn icon small" data-sel="dup" title="Dupliquer"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button>
-        <button class="btn icon small" data-sel="split" title="Un PDF par groupe de pages qui se suivent (diviser)"><svg viewBox="0 0 24 24"><path d="M4 4h6v16H4zM14 4h6v16h-6z"/></svg></button>
-        <button class="btn icon small" data-sel="extract" title="Télécharger ces pages seules"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/></svg></button>
-        <button class="btn icon small danger" data-sel="del" title="Supprimer"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
-        <button class="btn icon small" data-sel="clear" title="Tout désélectionner"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <button class="btn icon small" data-sel="extract" title="Extraire ces pages en PDF"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/></svg><span class="lbl">Extraire en PDF</span></button>
+        <button class="btn icon small" data-sel="move" title="Déplacer vers une autre position"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h7M4 17h16"/><path d="M15 12h5M17.5 9.5L20 12l-2.5 2.5"/></svg><span class="lbl">Déplacer</span></button>
+        <button class="btn icon small" data-sel="rotl" title="Pivoter à gauche"><svg viewBox="0 0 24 24"><path d="M4 4v6h6"/><path d="M4.5 10A8 8 0 1 1 6 16.5"/></svg><span class="lbl">À gauche</span></button>
+        <button class="btn icon small" data-sel="rotr" title="Pivoter à droite"><svg viewBox="0 0 24 24"><path d="M20 4v6h-6"/><path d="M19.5 10A8 8 0 1 0 18 16.5"/></svg><span class="lbl">À droite</span></button>
+        <button class="btn icon small" data-sel="dup" title="Dupliquer"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg><span class="lbl">Dupliquer</span></button>
+        <button class="btn icon small" data-sel="split" title="Un PDF par groupe de pages qui se suivent (diviser)"><svg viewBox="0 0 24 24"><path d="M4 4h6v16H4zM14 4h6v16h-6z"/></svg><span class="lbl">Diviser</span></button>
+        <button class="btn icon small danger" data-sel="del" title="Supprimer"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span class="lbl">Supprimer</span></button>
+        <button class="btn icon small" data-sel="clear" title="Tout désélectionner"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="lbl">Désélectionner</span></button>
       </div>
     </div>
     <ol class="thumbs" id="thumbs"></ol>

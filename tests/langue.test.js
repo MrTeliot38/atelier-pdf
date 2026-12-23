@@ -27,10 +27,11 @@ test('interface en anglais : aucun texte français oublié', { timeout: 120000 }
     for (const [i, type] of ['text', 'image', 'check', 'cover', 'highlight', 'redact', 'rect', 'arrow', 'stamp', 'note'].entries()) state.pages[0].objects.push({ id: 'z' + i, type, x: 50, y: 60 + i * 50, w: 120, h: 30, text: 'x', font: 'helvetica', size: 12, color: '#111111', lineHeight: 1.2, align: 'left', kind: 'check' }); emit('objects-changed'); });
   for (let i = 0; i < 10; i++) { await p.evaluate(async i => { const { select } = await import('./js/tools.js'); try { select('z' + i); } catch {} }, i); await noter('élément ' + i); }
   p.erreurs.length = 0; // éléments factices ci-dessus
-  for (const a of ['watermark', 'ocr', 'protect', 'numbers', 'compress', 'merge', 'split', 'recents', 'images', 'help', 'about']) {
+  for (const a of ['watermark', 'ocr', 'protect', 'numbers', 'compress', 'merge', 'split', 'extract', 'recents', 'images', 'help', 'about']) {
     if (!await p.locator(`#mainMenu [data-act="${a}"]:not([hidden])`).count()) continue;
     await menu(p, a); await p.waitForTimeout(250); await noter('menu ' + a); await p.keyboard.press('Escape'); await p.waitForTimeout(80);
   }
+  await p.click('#btnOrganize'); await p.locator('.thumb').first().click(); await noter('organiser'); await p.locator('.thumb').first().click({ button: 'right' }); await noter('menu page'); await p.click('.page-menu button >> nth=6'); await noter('déplacer'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
   await p.keyboard.press('Control+p'); await p.waitForTimeout(900); await noter('impression'); await p.keyboard.press('Escape');
   await p.keyboard.press('Control+f'); await noter('recherche'); await p.keyboard.press('Escape');
   await p.evaluate(async () => { (await import('./js/signature.js')).openSignatureDialog(); }); await noter('signature'); await p.keyboard.press('Escape');

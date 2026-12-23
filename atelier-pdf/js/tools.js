@@ -22,6 +22,9 @@ const TOOL_HINTS = {
   highlight: 'Tracez un rectangle pour surligner.',
 };
 
+/** Outils où un doigt qui glisse trace quelque chose (la page ne défile pas). */
+const DRAW_TOOLS = ['mask', 'highlight', 'redact', 'annot'];
+
 export function setTool(t) {
   if (state.editing) document.activeElement?.blur?.();
   state.tool = t;
@@ -201,16 +204,21 @@ let lastTap = null, lastDoubleTap = 0, swallowTouchEnd = 0;
 // après un toucher traité, le navigateur simule des clics de souris qui retireraient le curseur
 // de la zone de texte qu'on vient d'ouvrir : on les supprime
 window.addEventListener('touchend', ev => { if (swallowTouchEnd && Date.now() - swallowTouchEnd < 400) { swallowTouchEnd = 0; if (ev.cancelable) ev.preventDefault(); } }, { capture: true, passive: false });
+/** Geste à un doigt en cours : abandonné dès qu'un deuxième doigt se pose (zoom). */
+let dropGesture = null;
+on('pinch-start', () => { dropGesture?.(); dropGesture = null; });
 function waitTap(e, fn) {
   const x0 = e.clientX, y0 = e.clientY, id = e.pointerId;
   let moved = false;
   const mv = ev => { if (ev.pointerId === id && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 12) moved = true; };
+  const stop = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', done); window.removeEventListener('pointercancel', done); dropGesture = null; };
   const done = ev => {
     if (ev.pointerId !== id) return;
-    window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', done); window.removeEventListener('pointercancel', done);
+    stop();
     if (ev.type === 'pointerup' && !moved && !document.body.classList.contains('pinching')) { swallowTouchEnd = Date.now(); fn(ev); }
   };
   window.addEventListener('pointermove', mv); window.addEventListener('pointerup', done); window.addEventListener('pointercancel', done);
+  dropGesture = stop;
 }
 /** Vrai si ce toucher suit de près un autre au même endroit (double toucher). */
 function isDoubleTap(ev, key) {
@@ -224,6 +232,7 @@ function isDoubleTap(ev, key) {
 function onDown(e) {
   const touch = e.pointerType === 'touch';
   if (e.pointerType === 'mouse' && e.button !== 0) return;
+  if (touch && !e.isPrimary) return; // deuxième doigt : c'est un zoom, pas une action sur la page
   const pageId = pageOfElement(e.target); if (!pageId) return;
   const page = pageById(pageId);
   if (e.target.closest('.ff, .ff-check, .ff-sig, .ocr-banner, textarea.editor')) return;
@@ -239,7 +248,17 @@ function onDown(e) {
   const handle = e.target.closest('.handle');
   const objEl = e.target.closest('.obj:not(.cover)');
   if (handle && objEl) { e.preventDefault(); return startResize(e, page, objEl.dataset.id, handle.dataset.h); }
-  if (objEl && !(state.tool === 'sign' && state.pendingSignature)) { e.preventDefault(); return startMove(e, page, objEl.dataset.id); }
+  if (objEl && !(state.tool === 'sign' && state.pendingSignature)) {
+    // au doigt, un élément se déplace seulement une fois sélectionné : sinon, faire défiler le document
+    // en partant d'une signature la déplacerait sans qu'on le veuille
+    const id = objEl.dataset.id;
+    if (touch && state.selected !== id && !DRAW_TOOLS.includes(state.tool)) return waitTap(e, ev => {
+      const o = findObject(id)?.obj; if (!o) return;
+      isDoubleTap(ev, 'obj:' + id);
+      if (o.type === 'text' && (state.tool === 'text' || state.tool === 'edit')) startEditing(id); else select(id);
+    });
+    e.preventDefault(); return startMove(e, page, id);
+  }
   const tb = e.target.closest('.tblock');
   if (tb && state.tool === 'edit') {
     if (touch) return waitTap(e, () => editBlock(page, tb._block, tb));
@@ -351,9 +370,13 @@ async function liftAndDrag(e, page, pim, selectOnly = false) {
 
 function objElement(pageId, id) { return getSlot(pageId)?.objs.querySelector(`[data-id="${id}"]`); }
 
-function track(onMove, onUp) {
-  const mv = ev => onMove(ev);
-  const up = ev => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); onUp(ev); };
+/** Suit le pointeur jusqu'à ce qu'il se lève. onCancel : geste abandonné (zoom à deux doigts, appel entrant…). */
+function track(e, onMove, onUp, onCancel) {
+  const mine = ev => ev.pointerId === e.pointerId || e.pointerId === undefined;
+  const mv = ev => { if (mine(ev)) onMove(ev); };
+  const stop = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); dropGesture = null; };
+  const up = ev => { if (!mine(ev)) return; stop(); ev.type === 'pointercancel' ? onCancel() : onUp(ev); };
+  dropGesture = () => { stop(); onCancel(); };
   window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
 }
 
@@ -365,7 +388,7 @@ function startMove(e, page, id) {
   const p0 = pagePoint(e, page.id), ox = o.x, oy = o.y;
   let moved = false;
   const el = objElement(page.id, id);
-  track(ev => {
+  track(e, ev => {
     const p = pagePoint(ev, page.id), dx = p.x - p0.x, dy = p.y - p0.y;
     if (!moved && Math.hypot(dx, dy) * state.zoom < 4) return;
     moved = true;
@@ -377,14 +400,14 @@ function startMove(e, page, id) {
     // outils Texte et Modifier : un clic écrit ; outil Sélection : un clic sélectionne, un double-clic écrit
     if (o.type === 'text' && (state.tool === 'text' || state.tool === 'edit')) startEditing(id);
     else if (o.type === 'text' && e.pointerType === 'touch' && isDoubleTap(ev, 'obj:' + id)) startEditing(id);
-  });
+  }, () => { o.x = ox; o.y = oy; renderObjects(page.id); });
 }
 
 function startResize(e, page, id, hd) {
   const f = findObject(id); if (!f) return;
   const o = f.obj, orig = { ...o }, p0 = pagePoint(e, page.id), ratio = o.h / o.w;
   const keep = o.type === 'image' || o.type === 'mark' || o.type === 'stamp';
-  track(ev => {
+  track(e, ev => {
     const p = pagePoint(ev, page.id), dx = p.x - p0.x, dy = p.y - p0.y;
     if (hd === 'p1' || hd === 'p2') {
       // trait ou flèche : on déplace l'extrémité saisie
@@ -407,7 +430,8 @@ function startResize(e, page, id, hd) {
       o.x = Math.min(x1, x2); o.y = Math.min(y1, y2); o.w = Math.max(2, Math.abs(x2 - x1)); o.h = Math.max(2, Math.abs(y2 - y1));
     }
     renderObjects(page.id);
-  }, () => { commit(); renderObjects(page.id); emit('selection'); });
+  }, () => { commit(); renderObjects(page.id); emit('selection'); },
+  () => { Object.assign(o, orig); renderObjects(page.id); });
 }
 
 /* ------------------------------------------------ annotations */
@@ -424,7 +448,7 @@ function drawShape(e, page, p0) {
       x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.max(line ? 0 : 2, Math.abs(b.x - a.x)), h: Math.max(line ? 0 : 2, Math.abs(b.y - a.y)),
       fx: b.x < a.x, fy: b.y < a.y };
   };
-  track(ev => {
+  track(e, ev => {
     p1 = pagePoint(ev, page.id);
     const o = build(p0, p1);
     ghost.replaceChildren(shapeSvg(o, z));
@@ -440,7 +464,7 @@ function drawShape(e, page, p0) {
     page.objects.push(o);
     // l'outil reste prêt pour la forme suivante ; la forme se règle ensuite avec l'outil Sélection
     commit(); renderObjects(page.id);
-  });
+  }, () => ghost.remove());
 }
 /** Note (post-it) ou tampon posé à l'endroit cliqué. */
 function addAnnotAt(page, p) {
@@ -463,7 +487,7 @@ function drawRect(e, page, p0) {
   const ghost = h('div', { class: 'ghost-rect' });
   s.objs.append(ghost);
   let r = { x: p0.x, y: p0.y, w: 0, h: 0 };
-  track(ev => {
+  track(e, ev => {
     const p = pagePoint(ev, page.id);
     r = { x: Math.min(p.x, p0.x), y: Math.min(p.y, p0.y), w: Math.abs(p.x - p0.x), h: Math.abs(p.y - p0.y) };
     Object.assign(ghost.style, { left: r.x * z + 'px', top: r.y * z + 'px', width: r.w * z + 'px', height: r.h * z + 'px' });
@@ -478,7 +502,7 @@ function drawRect(e, page, p0) {
     } else o = { id: uid(), type: 'highlight', ...r, color: '#ffe14d', opacity: 0.45 };
     page.objects.push(o);
     commit(); select(o.id);
-  });
+  }, () => ghost.remove());
 }
 
 /* ------------------------------------------------ créations */
