@@ -126,7 +126,7 @@ export function openProtectDialog() {
   const show = h('input', { type: 'checkbox', onchange: () => { a.type = b.type = show.checked ? 'text' : 'password'; } });
   const err = h('p', { class: 'error-text', role: 'alert', style: { margin: 0, minHeight: '1.3em' } });
   const go = h('button', { class: 'btn primary', type: 'submit', form: 'protectForm' }, has ? 'Changer le mot de passe' : 'Protéger');
-  const form = h('form', { id: 'protectForm', onsubmit: e => {
+  const form = h('form', { id: 'protectForm', class: 'protect-form', onsubmit: e => {
     e.preventDefault();
     if (a.value.length < 4) { err.textContent = 'Choisissez au moins 4 caractères (12 ou plus pour un document sensible).'; a.focus(); return; }
     if (a.value !== b.value) { err.textContent = 'Les deux mots de passe sont différents.'; b.focus(); return; }

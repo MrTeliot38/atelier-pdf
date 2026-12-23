@@ -38,6 +38,8 @@ Branches : `main` (sources), `builds` (APK non signé + `apksigner.jar`, écras�
 - `textdetect.js`, `inpaint.js` (effacement du texte d'origine en reconstituant le fond), `pageimages.js`, `pageregions.js`, `formdetect.js`, `selectlayer.js`, `search.js`.
 - Polices : `fontmatch.js` (reconnaissance sur image), `systemfonts.js` (polices installées), `fontnames.js` (lecture des noms dans les fichiers de police), `docfont.js` (polices du PDF).
 - `scanner.js`, `scancore.js`, `scanworker.js` : scanner de documents. `print.js`, `export.js`, `compress.js`, `share.js`, `recents.js`, `docs.js`, `platform.js`.
+- `recovery.js` : copie locale (IndexedDB) du travail non enregistré, proposée au lancement suivant ; chiffrée si le document a un mot de passe. `protect.js` : mot de passe (AES-256, PDF 2.0, écrit sur WebCrypto) ; tout PDF qui sort de l'application doit passer par `sealed()`. `ocrlayer.js` : texte invisible des scans (balise `/AtelierOCR`, relue comme un texte de scan). `watermark.js` : filigrane (un objet par page).
+- `i18n.js` / `lang-en.js` : interface en anglais. Le code reste écrit en français ; tout **nouveau texte affiché** doit être ajouté à `lang-en.js` (le test `tests/langue.test.js` signale les oublis). Mot à double sens : attribut `data-en` ; contenu à ne pas traduire : `data-keep`.
 - `updates.js` : fenêtre de mise à jour (Windows et Android seulement).
 - Bibliothèques (`vendor/`) : pdf.js, pdf-lib, fontkit, tesseract.js (OCR français, hors ligne), JSZip, SortableJS.
 - `sw.js` : service worker (mode hors ligne). Sa liste `CORE` doit contenir tout fichier ajouté à l'application ; son nom de cache `atelier-pdf-X.Y.Z` change à chaque version.
@@ -87,7 +89,7 @@ Correctif → Z+1 ; nouvelle fonction → Y+1.
 
 - **Web** : depuis `atelier-pdf/`, `python -m http.server 8080` (ou `lancer-en-local.bat`), puis http://localhost:8080/. Ouvrir `index.html` directement ne marche pas (modules ES).
 - **Windows** : `cd atelier-pdf-desktop && npm install && npm start`.
-- Tests automatisés possibles avec Playwright (non inclus dans le dépôt). Pour la reconnaissance de police, vérifier sur des scans réels **et** sur des pages de synthèse (texte connu dans des polices connues) : il ne faut perdre aucune des polices déjà reconnues.
+- **Tests automatiques** : `cd tests && npm install && npm test` (Chrome requis ; documents fabriqués uniquement). Lancés aussi par GitHub (`.github/workflows/tests.yml`). À faire passer avant chaque publication. Pour la reconnaissance de police, vérifier sur des scans réels **et** sur des pages de synthèse (texte connu dans des polices connues) : il ne faut perdre aucune des polices déjà reconnues.
 
 ## Construire et publier une version
 
@@ -147,6 +149,7 @@ Correctif → Z+1 ; nouvelle fonction → Y+1.
 
 ## Pièges connus
 
+- **Aucun fichier `.gz` dans `atelier-pdf/`** : la construction Android le décompresse et enlève « .gz » de son nom, l'application ne le trouve plus. La lecture des scans (OCR) était ainsi bloquée sur Android jusqu'à la 1.14.7. `tests/coherence.test.js` le vérifie.
 - Oublier un fichier dans la liste `CORE` de `sw.js` : l'application web installée ne fonctionne plus hors ligne.
 - Oublier de changer le nom de cache de `sw.js` : les personnes ne reçoivent pas la nouvelle version web.
 - iPad/iPhone : l'icône de l'écran d'accueil a sa propre mémoire, séparée de Safari. Il faut l'ouvrir une fois **depuis l'icône**, avec le réseau, et attendre environ une minute que `sw.js` ait tout mis en cache ; sinon elle ne s'ouvre pas en mode avion (vérifié sur l'iPad de Kevin le 2026-12-19).

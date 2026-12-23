@@ -1,0 +1,25 @@
+# Vérifie les fonctions principales dans un vrai navigateur, sur des documents fabriqués.
+name: Tests
+
+on:
+  push:
+    paths: ['atelier-pdf/**', 'tests/**', '.github/workflows/tests.yml']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: tests
+      - run: npm test
+        working-directory: tests

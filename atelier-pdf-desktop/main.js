@@ -218,6 +218,8 @@ function addRecent(p) {
 }
 
 /* ---------------- fenêtres : une par document ---------------- */
+let english = false; // langue de l'interface, indiquée par la page
+const L = (fr, en) => (english ? en : fr);
 let quitting = false; // l'application entière se ferme (mise à jour, arrêt demandé)
 app.on('before-quit', () => { quitting = true; });
 const wins = new Map(); // webContents.id -> { win, ready, queue: [], dirty, hasDoc }
@@ -271,8 +273,8 @@ function createWindow() {
   win.on('close', e => {
     if (!info.dirty) return;
     const r = dialog.showMessageBoxSync(win, {
-      type: 'question', buttons: ['Fermer sans enregistrer', 'Annuler'], defaultId: 1, cancelId: 1,
-      title: 'Atelier PDF', message: 'Des documents ont des modifications non enregistrées.', detail: 'Repérez les onglets marqués d\'un point jaune et utilisez « Enregistrer » (Ctrl+S) pour les conserver.',
+      type: 'question', buttons: [L('Fermer sans enregistrer', 'Close without saving'), L('Annuler', 'Cancel')], defaultId: 1, cancelId: 1,
+      title: 'Atelier PDF', message: L('Des documents ont des modifications non enregistrées.', 'Some documents have unsaved changes.'), detail: L('Repérez les onglets marqués d\'un point jaune et utilisez « Enregistrer » (Ctrl+S) pour les conserver.', 'Look for the tabs marked with a yellow dot and use “Save” (Ctrl+S) to keep them.'),
     });
     e.preventDefault();
     if (r === 1) { quitting = false; return; }
@@ -356,6 +358,7 @@ ipcMain.on('dirty', guardOn((e, d) => { const i = infoOf(e.sender); if (i) i.dir
 ipcMain.on('discarded', guardOn(e => infoOf(e.sender)?.closeNow?.()));
 // travail repris après une fermeture brutale : seul un fichier déjà ouvert par la personne (liste des récents) redevient modifiable
 ipcMain.handle('recover-path', guard((_e, p) => { const ok = okFile(p) && loadRecents().some(r => r.path === p); if (ok) allow(p); return ok ? p : null; }));
+ipcMain.on('lang:set', guardOn((_e, l) => { english = l === 'en'; }));
 ipcMain.on('has-doc', guardOn((e, d) => { const i = infoOf(e.sender); if (i) i.hasDoc = !!d; }));
 ipcMain.on('renderer-ready', guardOn(e => { const i = infoOf(e.sender); if (!i) return; i.ready = true; i.queue.splice(0).forEach(p => sendFile(i, p)); }));
 ipcMain.on('allow-path', guardOn((_e, p) => { if (okFile(p)) { allow(p); addRecent(p); } }));
@@ -380,9 +383,9 @@ ipcMain.handle('file:save', guard(async (_e, p, bytes) => {
 }));
 ipcMain.handle('file:saveAs', guard(async (e, name, bytes, current) => {
   const r = await dialog.showSaveDialog(winOf(e), {
-    title: 'Enregistrer sous', buttonLabel: 'Enregistrer',
+    title: L('Enregistrer sous', 'Save as'), buttonLabel: L('Enregistrer', 'Save'),
     defaultPath: current ? path.join(path.dirname(current), name) : path.join(app.getPath('documents'), name),
-    filters: [{ name: 'Document PDF', extensions: ['pdf'] }],
+    filters: [{ name: L('Document PDF', 'PDF document'), extensions: ['pdf'] }],
   });
   if (r.canceled || !r.filePath) return null;
   const out = /\.pdf$/i.test(r.filePath) ? r.filePath : r.filePath + '.pdf';
@@ -394,7 +397,7 @@ ipcMain.handle('file:saveAs', guard(async (e, name, bytes, current) => {
 ipcMain.handle('file:saveMany', guard(async (e, files, current) => {
   if (!Array.isArray(files) || !files.length || files.length > 2000) throw new Error('Liste de fichiers invalide.');
   const r = await dialog.showOpenDialog(winOf(e), {
-    title: 'Choisir le dossier où enregistrer les PDF', buttonLabel: 'Enregistrer ici',
+    title: L('Choisir le dossier où enregistrer les PDF', 'Choose the folder for the PDFs'), buttonLabel: L('Enregistrer ici', 'Save here'),
     defaultPath: current ? path.dirname(current) : app.getPath('documents'),
     properties: ['openDirectory', 'createDirectory'],
   });
@@ -528,7 +531,7 @@ app.whenReady().then(() => {
   // fenêtre d'impression : uniquement ses propres fichiers temporaires
   session.fromPartition(PRINT_SES).webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^file:/i.test(d.url) || !d.url.includes('atelier-impression-') }));
   session.defaultSession.on('will-download', (_e, item) => {
-    item.setSaveDialogOptions({ title: 'Enregistrer', defaultPath: path.join(app.getPath('documents'), item.getFilename()) });
+    item.setSaveDialogOptions({ title: L('Enregistrer', 'Save'), defaultPath: path.join(app.getPath('documents'), item.getFilename()) });
   });
   Menu.setApplicationMenu(null);
   createWindow();

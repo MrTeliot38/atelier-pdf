@@ -1,4 +1,5 @@
 // Panneau de réglages contextuel (objet sélectionné ou outil actif)
+import { tr } from './i18n.js';
 import { state, on, emit, h, $, svgIcon, ICONS, findObject, STD_FONTS, registerCustomFont, toast, todayFr, clamp, hasVariant } from './core.js';
 import { systemFontsSupported, systemFontsGranted, listSystemFonts, loadSystemFamily, isDesktop } from './systemfonts.js';
 import { updateObject, removeObject, duplicateObject, copyToAllPages, startEditing, ocrPage, refreshTextLayers, insertTextAtCenter, setTool, fontFromGuess } from './tools.js';
@@ -27,7 +28,7 @@ const SHAPES = [
   { v: 'stamp', t: 'Tampon', i: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 12h10"/>' },
 ];
 const WIDTHS = [{ v: 1.5, l: 'Fin' }, { v: 2.5, l: 'Moyen' }, { v: 4, l: 'Épais' }];
-const stampText = t => t.replace('{date}', todayFr());
+const stampText = t => tr(t).replace('{date}', todayFr());
 /** « Comparaison avec les 23 polices courantes fournies…, votre police importée et les 212 polices de cet ordinateur. » */
 function comparedText(total) {
   const imp = [...state.fonts.values()].filter(f => f.source === 'import').length;

@@ -375,7 +375,7 @@ public class AtelierNativePlugin extends Plugin {
             send.putExtra(Intent.EXTRA_SUBJECT, title);
             send.setClipData(ClipData.newRawUri(f.getName(), uri));
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            Intent chooser = Intent.createChooser(send, "Partager « " + f.getName() + " »");
+            Intent chooser = Intent.createChooser(send, call.getString("chooser", "Partager le document"));
             chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             getActivity().startActivity(chooser);
             call.resolve();

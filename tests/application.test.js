@@ -146,3 +146,10 @@ test('reprise : la copie d\'un document protégé est illisible sans son mot de 
   await p2.fill('.modal input[type=password]', 'motdepasse'); await p2.click('.modal .btn.primary'); await p2.waitForSelector('.tab');
   assert.equal(await p2.evaluate(() => window.__atelier.state.password), 'motdepasse');
 });
+
+test('scan : un moteur de lecture incomplet donne une erreur, pas une attente sans fin', { timeout: 30000 }, async () => {
+  await page.route('**/*.traineddata', r => r.fulfill({ status: 404 }));
+  const scan = [...await pdfScan(page, ['Bonjour'])];
+  const r = await page.evaluate(async b => { const { makeSearchable } = await import('./js/ocrlayer.js'); return makeSearchable(new Uint8Array(b), () => {}, { stop: false }).then(() => 'ok', () => 'erreur'); }, scan);
+  assert.equal(r, 'erreur');
+});

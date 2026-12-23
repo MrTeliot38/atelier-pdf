@@ -1,6 +1,7 @@
 // Impression avec aperçu : choix des pages, pages par feuille, livret, format du papier,
 // orientation, mise à l'échelle, marges, en-tête et pied de page ; dans l'application Windows,
 // imprimante, copies, recto verso et couleur.
+import { LOCALE } from './i18n.js';
 import { savedToast, state, h, $, toast, PDFLib, pdfjsLib, PDFJS_OPTS, downloadBlob } from './core.js';
 import { modal, parseRange } from './ui.js';
 import { buildPdf, printBytes, fileName } from './export.js';
@@ -119,7 +120,7 @@ function layout(o, list, sizes) {
 
 /* ------------------------------------------------ rendu d'une feuille (aperçu et impression Windows) */
 function sheetText(o, k, total) {
-  const d = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const d = new Date().toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
   return { left: state.docName || 'document', right: d, center: `${k + 1} / ${total}` };
 }
 async function renderSheet(pdf, sheet, S, o, k, total, cache) {
@@ -312,6 +313,7 @@ export async function openPrintDialog() {
   const pdfBtn = h('button', { class: 'btn outline', type: 'button', title: 'Enregistrer cette mise en page dans un nouveau PDF' }, 'Enregistrer en PDF');
   const sysBtn = desktop ? h('button', { class: 'btn outline', type: 'button', title: 'Réglages propres à l\'imprimante (bac, qualité…) dans la fenêtre de Windows' }, 'Réglages Windows…') : null;
   const printBtn = h('button', { class: 'btn primary', type: 'button' }, 'Imprimer');
+  let rt = 0; const onResize = () => { clearTimeout(rt); rt = setTimeout(draw, 120); }; // défini avant la fenêtre : on peut la fermer pendant le chargement
   const m = modal({ title: 'Imprimer', width: 1120, body: h('div', { class: 'pv-wrap' }, h('div', { class: 'pv-main' }, preview, err), side),
     foot: [summary, pdfBtn, sysBtn, h('button', { class: 'btn outline', type: 'button', onclick: () => m.close() }, 'Annuler'), printBtn].filter(Boolean),
     onClose: () => { closed = true; task?.destroy(); cache.clear(); window.removeEventListener('resize', onResize); } });
@@ -388,7 +390,6 @@ export async function openPrintDialog() {
     if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prev.click(); }
     if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); next.click(); }
   });
-  let rt = 0; const onResize = () => { clearTimeout(rt); rt = setTimeout(draw, 120); };
   window.addEventListener('resize', onResize);
   // balayage sur l'aperçu (téléphone)
   let sx = null;

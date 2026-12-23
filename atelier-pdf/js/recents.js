@@ -2,6 +2,7 @@
 // Navigateur et Android : une copie des derniers PDF ouverts est gardée sur l'appareil (IndexedDB),
 // jamais envoyée ailleurs. Application Windows : seuls les chemins sont retenus (par l'application),
 // plus une petite miniature.
+import { LOCALE } from './i18n.js';
 import { state, h, $, toast, on, emit, pdfjsLib, PDFJS_OPTS, svgIcon, ICONS } from './core.js';
 import { modal, confirmDialog } from './ui.js';
 
@@ -133,10 +134,10 @@ function when(t) {
   if (d < min) return 'à l\'instant';
   if (d < 60 * min) return `il y a ${Math.round(d / min)} min`;
   const day = new Date(t), today = new Date();
-  if (day.toDateString() === today.toDateString()) return 'aujourd\'hui à ' + day.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  if (day.toDateString() === today.toDateString()) return 'aujourd\'hui à ' + day.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
   const y = new Date(today); y.setDate(today.getDate() - 1);
-  if (day.toDateString() === y.toDateString()) return 'hier à ' + day.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-  return day.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: day.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+  if (day.toDateString() === y.toDateString()) return 'hier à ' + day.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+  return day.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: day.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
 }
 const size = n => n >= 1e6 ? (n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' Mo' : Math.max(1, Math.round(n / 1e3)) + ' Ko';
 const folderOf = p => { const sep = p.includes('\\') ? '\\' : '/', parts = p.split(sep); parts.pop(); const f = parts.join(sep); return f.length > 46 ? '…' + f.slice(-45) : f; };
@@ -147,7 +148,7 @@ function itemEl(r, after) {
     h('button', { class: 'recent-open', type: 'button', title: desktop ? r.path : r.name, onclick: () => { after?.(); open(r); } },
       r.thumb ? h('img', { class: 'recent-thumb', src: r.thumb, alt: '' }) : h('span', { class: 'recent-thumb none' }, svgIcon(DOC_ICON)),
       h('span', { class: 'recent-text' },
-        h('b', {}, r.name.replace(/\.pdf$/i, '')),
+        h('b', { 'data-keep': '' }, r.name.replace(/\.pdf$/i, '')),
         h('small', {}, when(r.at) + ' · ' + meta))),
     h('button', { class: 'btn icon recent-x', type: 'button', title: 'Retirer de la liste', 'aria-label': `Retirer « ${r.name} » de la liste`, onclick: () => remove(r) }, svgIcon(ICONS.close)));
   return row;

@@ -1,4 +1,5 @@
 // Enregistrement (application Windows) et partage par e-mail / WhatsApp
+import { LANG } from './i18n.js';
 import { savedToast, state, emit, h, toast, svgIcon, downloadBlob } from './core.js';
 import { modal } from './ui.js';
 import { buildPdf, buildFlatPdf, downloadPdf } from './export.js';
@@ -55,7 +56,7 @@ export function openShareDialog() {
 
   const fileName = () => { let n = name.value.trim() || 'document.pdf'; if (!/\.pdf$/i.test(n)) n += '.pdf'; return n.replace(/[\\/:*?"<>|]+/g, '-'); };
   const subject = () => fileName().replace(/\.pdf$/i, '');
-  const body = () => `Bonjour,\r\n\r\nVeuillez trouver ci-joint le document « ${subject()} ».\r\n\r\nBien cordialement,\r\n`;
+  const body = () => LANG === 'en' ? `Hello,\r\n\r\nPlease find attached the document “${subject()}”.\r\n\r\nKind regards,\r\n` : `Bonjour,\r\n\r\nVeuillez trouver ci-joint le document « ${subject()} ».\r\n\r\nBien cordialement,\r\n`;
   const bytes = async () => sealed(await (flat ? buildFlatPdf() : buildPdf()));
 
   let busy = false;

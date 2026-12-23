@@ -1,4 +1,5 @@
 // Numéroter les pages : un petit texte ajouté sur chaque page (modifiable ensuite comme tout texte)
+import { tr } from './i18n.js';
 import { state, h, uid, commit, emit, toast, fmtPages } from './core.js';
 import { modal } from './ui.js';
 
@@ -6,7 +7,7 @@ const FORMATS = [
   ['n', '1', (i) => `${i}`],
   ['page', 'Page 1', (i) => `Page ${i}`],
   ['slash', '1 / 12', (i, t) => `${i} / ${t}`],
-  ['sur', 'Page 1 sur 12', (i, t) => `Page ${i} sur ${t}`],
+  ['sur', 'Page 1 sur 12', (i, t) => tr(`Page ${i} sur ${t}`)],
   ['dash', '– 1 –', (i) => `– ${i} –`],
 ];
 const PLACES = [['bc', 'En bas, au centre'], ['br', 'En bas, à droite'], ['bl', 'En bas, à gauche'], ['tc', 'En haut, au centre'], ['tr', 'En haut, à droite']];

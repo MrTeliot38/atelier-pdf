@@ -1,4 +1,5 @@
 // Ce qui diffère entre le navigateur, l'application Windows et l'application Android :
+import { tr } from './i18n.js';
 // enregistrer, partager, imprimer, recevoir des fichiers d'autres applications, bouton Retour.
 const cap = window.Capacitor;
 export const isAndroidApp = !!(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform() && cap.getPlatform?.() === 'android');
@@ -48,7 +49,7 @@ export function canShareFiles() {
 }
 /** Ouvre le menu de partage de l'appareil (WhatsApp, e-mail, Drive…). */
 export async function shareBlob(blob, name, title) {
-  if (native) return native.share({ name, mime: blob.type || mimeOf(name), title: title || name, data: await blobToBase64(blob) });
+  if (native) return native.share({ name, mime: blob.type || mimeOf(name), title: title || name, chooser: tr('Partager le document'), data: await blobToBase64(blob) });
   const file = new File([blob], name, { type: blob.type || mimeOf(name) });
   return navigator.share({ files: [file], title: title || name });
 }

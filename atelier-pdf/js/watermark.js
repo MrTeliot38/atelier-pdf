@@ -1,6 +1,7 @@
 // Filigrane (« COPIE », « CONFIDENTIEL »…) : un texte clair posé en travers de chaque page.
 // Un seul objet par page ; sa position est recalculée à l'affichage et à l'enregistrement,
 // il reste donc bien orienté même si la page est pivotée ensuite.
+import { tr } from './i18n.js';
 import { state, h, uid, commit, emit, toast, fmtPages, metricFont, sanitize, clamp } from './core.js';
 import { modal } from './ui.js';
 
@@ -66,7 +67,7 @@ export function removeWatermark() {
 export function openWatermarkDialog() {
   const now = state.pages.flatMap(p => p.objects).find(o => o.type === 'watermark');
   let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch {}
-  const opt = { text: 'COPIE', style: 'diagonal', scale: 'm', color: '#c2362f', opacity: 0.2, ...saved, ...(now ? { text: now.text, style: now.style, scale: now.scale, color: now.color, opacity: now.opacity } : {}) };
+  const opt = { text: tr('COPIE'), style: 'diagonal', scale: 'm', color: '#c2362f', opacity: 0.2, ...saved, ...(now ? { text: now.text, style: now.style, scale: now.scale, color: now.color, opacity: now.opacity } : {}) };
   const page = state.pages.find(p => p.id === state.currentPage) || state.pages[0];
   const seg = (key, list, label) => {
     const box = h('div', { class: 'seg wrap', role: 'group', 'aria-label': label }, ...list.map(([v, l]) => h('button', { type: 'button', 'aria-pressed': String(opt[key] === v), onclick: e => {
@@ -74,10 +75,10 @@ export function openWatermarkDialog() {
     return box;
   };
   const input = h('input', { class: 'input', value: opt.text, maxlength: 60, 'aria-label': 'Texte du filigrane', style: { width: '100%' }, oninput: () => { opt.text = input.value; draw(); } });
-  const quick = h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '6px' } }, ...['COPIE', 'CONFIDENTIEL', 'BROUILLON', 'PROJET', 'SPÉCIMEN'].map(t =>
+  const quick = h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '6px' } }, ...['COPIE', 'CONFIDENTIEL', 'BROUILLON', 'PROJET', 'SPÉCIMEN'].map(tr).map(t =>
     h('button', { class: 'btn small outline', type: 'button', onclick: () => { input.value = opt.text = t; draw(); } }, t)));
   const rot = page.rot % 180 !== 0, dw = rot ? page.h : page.w, dh = rot ? page.w : page.h, k = Math.min(170 / dw, 210 / dh);
-  const view = h('div', { class: 'wm-preview', 'aria-hidden': 'true', style: { width: dw * k + 'px', height: dh * k + 'px' } });
+  const view = h('div', { class: 'wm-preview', 'data-keep': '', 'aria-hidden': 'true', style: { width: dw * k + 'px', height: dh * k + 'px' } });
   const go = h('button', { class: 'btn primary', type: 'button' }, now ? 'Remplacer le filigrane' : 'Ajouter le filigrane');
   const draw = () => { go.disabled = !opt.text.trim(); view.replaceChildren(watermarkSvg(opt, { w: dw, h: dh, rot: 0 })); };
   const sel = state.selectedPages.size, only = h('input', { type: 'checkbox' });

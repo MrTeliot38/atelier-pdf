@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('atelierDesktop', {
   // chemin réel d'un fichier glissé ou choisi : on le signale pour que « Enregistrer » puisse le réécrire
   pathFor: file => { try { const p = webUtils.getPathForFile(file) || null; if (p) ipcRenderer.send('allow-path', p); return p; } catch { return null; } },
   save: (p, bytes) => ipcRenderer.invoke('file:save', p, bytes),
+  setLang: l => ipcRenderer.send('lang:set', l),
   setTheme: t => ipcRenderer.send('theme:set', t),
   printers: () => ipcRenderer.invoke('print:printers'),
   printBegin: () => ipcRenderer.invoke('print:begin'),

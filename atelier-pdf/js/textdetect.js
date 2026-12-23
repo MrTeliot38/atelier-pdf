@@ -175,12 +175,15 @@ const abs = rel => new URL(rel, import.meta.url).href;
 async function getWorker() {
   if (!window.Tesseract) await loadScript(abs('../vendor/ocr/tesseract.min.js'));
   if (!workerPromise) {
-    workerPromise = window.Tesseract.createWorker('fra', 1, {
+    // sans « errorHandler », un fichier manquant laisserait l'attente se prolonger sans fin
+    workerPromise = new Promise((ok, ko) => window.Tesseract.createWorker('fra', 1, {
       workerPath: abs('../vendor/ocr/worker.min.js'),
       corePath: abs('../vendor/ocr/core/'),
       langPath: abs('../vendor/ocr/lang'),
+      gzip: false, // fichier non compressé : la construction Android renomme les « .gz »
+      errorHandler: e => { console.warn('Lecture du texte', e); ko(new Error(String(e))); },
       logger: m => progressCb && progressCb(m),
-    }).catch(e => { workerPromise = null; throw e; });
+    }).then(ok, ko)).catch(e => { workerPromise = null; throw e; });
   }
   return workerPromise;
 }

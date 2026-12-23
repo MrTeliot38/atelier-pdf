@@ -1,4 +1,5 @@
 // Atelier PDF — point d'entrée : barre d'outils, fichiers, raccourcis, application installable
+import { initLang, initLangMenu } from './i18n.js';
 import { openProtectDialog, sealed } from './protect.js';
 import { openOcrDialog } from './ocrlayer.js';
 import { initRecovery, discardRecovery } from './recovery.js';
@@ -26,7 +27,7 @@ import { commit } from './core.js';
 import { openScanner, isScannerOpen } from './scanner.js';
 import { isAndroidApp, isTouch, saveBlob, onSaveDone, openDownloads, printPdf, onIncomingFiles, initBackButton, defaultPdfStatus, openAppSettings, removeTestPdf } from './platform.js';
 
-const VERSION = '1.14.7';
+const VERSION = '1.15.0';
 const desktop = window.atelierDesktop;
 if (desktop) document.body.classList.add('is-desktop');
 const isMobile = () => window.innerWidth < 860;
@@ -39,6 +40,8 @@ initInspector();
 initPageImages();
 initCtxBar();
 initSearch();
+initLang();
+initLangMenu(() => tabCount() > 0, () => toast('La langue changera au prochain démarrage d\'Atelier PDF.', { duration: 6000 }));
 initTheme();
 initSelectLayer();
 initUpdates();

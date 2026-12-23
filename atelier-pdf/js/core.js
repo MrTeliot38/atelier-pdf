@@ -1,4 +1,5 @@
 // Atelier PDF — état partagé, historique, polices, utilitaires
+import { LOCALE } from './i18n.js';
 import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
 
 export const pdfjsLib = pdfjs;
@@ -346,4 +347,4 @@ export function loadScript(src) {
 }
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 export const raf = () => new Promise(r => requestAnimationFrame(r));
-export function todayFr() { return new Date().toLocaleDateString('fr-FR'); }
+export function todayFr() { return new Date().toLocaleDateString(LOCALE); }

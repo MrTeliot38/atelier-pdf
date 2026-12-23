@@ -22,3 +22,6 @@ test('aucune connexion extérieure autorisée', () => {
   const csp = /Content-Security-Policy" content="([^"]+)"/.exec(lire('atelier-pdf/index.html'))[1];
   assert.doesNotMatch(csp, /https?:|unsafe-eval'(?<!wasm-unsafe-eval')|\*/);
 });
+test('aucun fichier .gz (renommé par la construction Android)', () => {
+  assert.deepEqual(fs.readdirSync(APP, { recursive: true }).filter(f => f.endsWith('.gz')), []);
+});

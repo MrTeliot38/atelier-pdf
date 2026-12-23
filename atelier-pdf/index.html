@@ -33,7 +33,7 @@
   <div class="docname only-doc" id="docName" title=""></div>
   <div class="spacer"></div>
   <div class="group only-doc">
-    <button class="btn ghost btn-undo" id="btnUndo" title="Annuler la dernière action (Ctrl+Z)" disabled><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg><span class="lbl">Annuler</span></button>
+    <button class="btn ghost btn-undo" id="btnUndo" title="Annuler la dernière action (Ctrl+Z)" disabled><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg><span class="lbl" data-en="Undo">Annuler</span></button>
     <button class="btn icon" id="btnRedo" title="Rétablir l'action annulée (Ctrl+Y)" disabled><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
   </div>
   <div class="group zoom only-doc">
@@ -90,6 +90,10 @@
     <div class="menu-theme" role="group" aria-label="Apparence">
       <span>Apparence</span>
       <div class="seg"><button type="button" data-theme-set="auto" title="Comme l'appareil">Auto</button><button type="button" data-theme-set="light">Clair</button><button type="button" data-theme-set="dark">Sombre</button></div>
+    </div>
+    <div class="menu-theme menu-lang" role="group" aria-label="Langue">
+      <span>Langue</span>
+      <div class="seg"><button type="button" data-lang-set="auto" title="Comme l'appareil">Auto</button><button type="button" data-lang-set="fr" lang="fr">Français</button><button type="button" data-lang-set="en" lang="en">English</button></div>
     </div>
   </div>
 </header>

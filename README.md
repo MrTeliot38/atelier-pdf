@@ -2,7 +2,7 @@
 
 Outil libre et gratuit pour retoucher, remplir, signer, annoter, réorganiser et scanner des PDF — sans rien envoyer sur Internet.
 
-*Free and open-source PDF editor for Windows, Android and the web: edit text, fill in forms, sign, annotate, reorganise, merge, split and scan documents. Everything stays on your device.*
+*Free and open-source PDF editor for Windows, Android and the web: edit text, fill in forms, sign, annotate, reorganise, merge, split, password-protect and scan documents, make scans searchable. Interface in English and French. Everything stays on your device.*
 
 ## Télécharger
 
@@ -18,8 +18,11 @@ Dernière version : **[page des versions](https://github.com/MrTeliot38/atelier-
 - **Remplir** les formulaires (champs PDF ou simples lignes), **signer**, **surligner**, **annoter** (flèches, formes, notes, tampons), **masquer** ou **caviarder** définitivement une information.
 - **Pages** : réorganiser, pivoter, dupliquer, supprimer, ajouter des pages blanches, des images ou les pages d'un autre PDF ; **fusionner** plusieurs PDF ; **diviser** un PDF en plusieurs fichiers ; **numéroter** les pages.
 - **Scanner** des documents avec l'appareil photo (Android) ou à partir de photos : redressement, recadrage et nettoyage automatiques.
+- **Protéger** un PDF par un mot de passe (chiffrement AES-256), ajouter un **filigrane** (« COPIE », « CONFIDENTIEL »…).
+- **Rendre les scans cherchables** : le texte est lu sur l'appareil et ajouté, invisible, au PDF.
+- **Reprendre son travail** si l'application s'est fermée avant l'enregistrement.
 - **Exporter** en images, **réduire** la taille, **imprimer** une partie des pages, **partager** par e-mail ou WhatsApp.
-- Affichage page par page ou deux pages côte à côte, onglets pour plusieurs documents, mode sombre.
+- Affichage page par page ou deux pages côte à côte, onglets pour plusieurs documents, mode sombre, interface en français ou en **anglais**.
 
 ## Dossiers du dépôt
 
@@ -28,6 +31,11 @@ Dernière version : **[page des versions](https://github.com/MrTeliot38/atelier-
 | `atelier-pdf/` | L'application web (installable depuis Chrome / Edge, fonctionne hors ligne). C'est le cœur commun à toutes les versions. |
 | `atelier-pdf-desktop/` | La version Windows (Electron) et son installateur. |
 | `atelier-pdf-android/` | La version Android (Capacitor) : scanner de documents, ouverture des PDF reçus, partage. |
+| `tests/` | Les tests automatiques. |
+
+## Tests
+
+`cd tests && npm install && npm test` ouvre l'application dans Chrome et vérifie ses fonctions principales sur des documents fabriqués. Ces tests sont aussi lancés par GitHub (flux « Tests »).
 
 ## Construction
 
