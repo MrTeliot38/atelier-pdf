@@ -498,7 +498,7 @@ export function renderForms(pageId) {
       el.value = v ?? '';
       el.style.fontSize = clamp(r.h * 0.6, 7, 12) * z + 'px';
       el.addEventListener('change', () => { state.formValues[f.key] = el.value; commit(); });
-    } else if (f.kind === 'sig') {
+    } else if (f.kind === 'sig' && !f.signed) {
       el = h('button', { class: 'ff-sig', type: 'button', title: 'Signer dans ce cadre' }, 'Signer ici');
       el.addEventListener('click', () => emit('sign-field', { pageId: p.id, rect: r }));
     }

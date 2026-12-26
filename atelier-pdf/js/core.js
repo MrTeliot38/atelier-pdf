@@ -220,23 +220,69 @@ export function fakeSemiStroke(o) {
   if (f && customVariant(o)?.startsWith('s')) return 0;
   return o.size * SEMI_STROKE;
 }
+/* Police élargie (Liberation Sans, jumelle d'Arial) : lettres d'Europe centrale, grec, cyrillique, flèches…
+   Les polices standard des PDF n'ont que l'alphabet d'Europe de l'Ouest. Chargée au premier besoin. */
+const WIDE = { r: 'Regular', b: 'Bold', i: 'Italic', bi: 'BoldItalic' };
+export const wide = { fonts: null, bytes: {}, family: 'AtelierLarge' };
+let wideLoad = null;
+export function loadWide() {
+  return wideLoad ||= (async () => {
+    const fonts = {};
+    await Promise.all(Object.entries(WIDE).map(async ([vk, name]) => {
+      const r = await fetch(PDFJS_OPTS.standardFontDataUrl + `LiberationSans-${name}.ttf`); if (!r.ok) throw new Error('Police élargie introuvable');
+      const bytes = wide.bytes[vk] = new Uint8Array(await r.arrayBuffer());
+      fonts[vk] = await metric.doc.embedFont(bytes, { subset: false });
+      const face = new FontFace(wide.family, bytes, { weight: vk.includes('b') ? '700' : '400', style: vk.includes('i') ? 'italic' : 'normal' });
+      document.fonts.add(await face.load());
+    }));
+    wide.fonts = fonts;
+    if (!state.editing) emit('objects-changed');
+  })().catch(e => { console.warn(e); wideLoad = null; });
+}
+/** Caractères que cette police ne sait pas dessiner. */
+export function missingChars(text, font) {
+  const cs = charset(font), out = new Set();
+  for (const ch of text || '') if (!/[\s\u200d\ufe0e\ufe0f]/.test(ch) && !cs.has(ch.codePointAt(0)) && ![...(SUBST[ch] ?? ch)].every(c => cs.has(c.codePointAt(0)))) out.add(ch);
+  return [...out];
+}
+/** Ce texte a-t-il besoin de la police élargie ? (la charge si besoin) */
+export function usesWide(o) {
+  if (!o.text) return false;
+  const lost = missingChars(o.text, baseFont(o)).length;
+  if (!lost) return false;
+  if (!wide.fonts) { loadWide(); return false; }
+  return missingChars(o.text, wide.fonts[variantKey(o)]).length < lost;
+}
+/** Prévient quand des caractères seront remplacés par « ? » (une seule fois pour les mêmes caractères). */
+const told = new Set();
+export function warnMissing(chars) {
+  const list = [...new Set(chars)].filter(c => !told.has(c)); if (!list.length) return;
+  list.forEach(c => told.add(c));
+  toast(`Caractères impossibles à écrire dans le PDF, remplacés par « ? » : ${list.slice(0, 12).join(' ')}`, { error: true, duration: 9000 });
+}
+export async function checkText(o) {
+  if (!o?.text || !missingChars(o.text, baseFont(o)).length) return;
+  await loadWide(); warnMissing(missingChars(o.text, metricFont(o)));
+}
 export function hasVariant(fontId, vk) {
   if (STD_FONTS[fontId]) return true;
   const f = state.fonts.get(fontId); return !!(f && f.variants[vk]);
 }
-export function metricFont(o) {
+export const metricFont = o => (usesWide(o) ? wide.fonts[variantKey(o)] : baseFont(o));
+function baseFont(o) {
   if (STD_FONTS[o.font]) return metric.fonts.get(o.font + ':' + variantKey(o));
   const vk = customVariant(o);
   return (vk && metric.fonts.get('custom:' + o.font + ':' + vk)) || metric.fonts.get('helvetica:r');
 }
 export function cssFamily(o) {
+  if (usesWide(o)) return `"${wide.family}", Arial, sans-serif`;
   if (STD_FONTS[o.font]) return STD_FONTS[o.font].css;
   const f = state.fonts.get(o.font);
   return f ? `"${f.family}", Arial, sans-serif` : STD_FONTS.helvetica.css;
 }
 /** Graisse et style CSS cohérents avec la variante utilisée dans le PDF. */
 export function cssWeightStyle(o) {
-  if (STD_FONTS[o.font] || !state.fonts.get(o.font)) return { weight: o.bold ? 700 : 400, style: o.italic ? 'italic' : 'normal' };
+  if (STD_FONTS[o.font] || !state.fonts.get(o.font) || usesWide(o)) return { weight: o.bold ? 700 : 400, style: o.italic ? 'italic' : 'normal' };
   const vk = customVariant(o);
   return { weight: vk.includes('b') ? 700 : vk.startsWith('s') ? 600 : 400, style: vk.includes('i') ? 'italic' : 'normal' };
 }
@@ -339,6 +385,24 @@ export function inv(m) {
 }
 
 /* --------------------------------------------------------- divers */
+/** Page pdf.js → image { bytes, blob, w, h } (w, h : taille de la page en points). Les très grandes pages sont réduites à ce que l'appareil peut dessiner. */
+export async function pageImage(page, dpi, { mime = 'image/jpeg', quality = 0.9 } = {}) {
+  const touch = matchMedia('(pointer: coarse)').matches, maxPx = touch ? 16e6 : 64e6, maxSide = touch ? 8192 : 16384;
+  const v = page.getViewport({ scale: 1 });
+  let scale = Math.min(dpi / 72, Math.sqrt(maxPx / (v.width * v.height)), maxSide / Math.max(v.width, v.height));
+  for (let i = 0; ; i++, scale /= 1.6) {
+    const vp = page.getViewport({ scale }), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.floor(vp.width)); c.height = Math.max(1, Math.floor(vp.height));
+    try {
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvas: c, viewport: vp, annotationMode: pdfjsLib.AnnotationMode.ENABLE }).promise;
+      const blob = await new Promise(r => c.toBlob(r, mime, quality));
+      if (blob) return { blob, bytes: new Uint8Array(await blob.arrayBuffer()), w: v.width, h: v.height };
+      if (i >= 4) throw new Error('page trop grande pour cet appareil');
+    } catch (e) { if (i >= 4) throw e; }
+    finally { c.width = c.height = 0; }
+  }
+}
 export function loadScript(src) {
   return new Promise((res, rej) => {
     const s = h('script', { src }); s.onload = res; s.onerror = () => rej(new Error('Chargement impossible : ' + src));

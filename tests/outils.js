@@ -81,3 +81,15 @@ export const encre = (page, contenu, password) => page.evaluate(async ({ b, pass
   for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 740) n++;
   return n / (d.length / 4);
 }, { b: [...contenu], password });
+/** Cherche des mots partout dans un fichier PDF, même dans les objets que rien n'affiche (contenus décompressés). */
+export const fouiller = (page, contenu, mots) => page.evaluate(async ({ b, mots }) => {
+  const L = window.PDFLib, d = await L.PDFDocument.load(new Uint8Array(b), { updateMetadata: false }), vus = new Set();
+  const lat = u => { let s = ''; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return s; };
+  for (const [, o] of d.context.enumerateIndirectObjects()) {
+    let t = String(o);
+    if (o instanceof L.PDFRawStream) try { t += lat(L.decodePDFRawStream(o).decode()); } catch { t += lat(o.contents); }
+    t += t.replace(/<([0-9A-Fa-f]+)>/g, (_, h) => h.replace(/../g, x => String.fromCharCode(parseInt(x, 16)))).replaceAll('\0', '');
+    for (const m of mots) if (t.includes(m)) vus.add(m);
+  }
+  return [...vus];
+}, { b: [...contenu], mots });

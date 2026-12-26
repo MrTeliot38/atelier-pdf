@@ -1,5 +1,5 @@
 // Outils et interactions sur les pages : sélection, déplacement, texte, coches, masques, signatures
-import { state, on, emit, h, $, uid, clamp, commit, undo, findObject, pageById, ASC, toast, svgIcon, ICONS, STD_FONTS, cssFamily, cssWeightStyle } from './core.js';
+import { state, on, emit, h, $, uid, clamp, commit, undo, findObject, pageById, ASC, toast, svgIcon, ICONS, STD_FONTS, cssFamily, cssWeightStyle, checkText } from './core.js';
 import { getSlot, pagePoint, renderObjects, slots, pagesEl, mat, pageOfElement, isNear, currentPageObj, scrollToPage, shapeSvg, editorSemi } from './viewer.js';
 import { getBlocks, runOcr, sampleColors, looksBold } from './textdetect.js';
 import { matchSystemFont, loadSystemFamily } from './systemfonts.js';
@@ -719,6 +719,7 @@ function stopEditing({ id, related }) {
   }
   commit();
   emit('selection');
+  checkText(findObject(id)?.obj);
   if (state.tool === 'edit') refreshTextLayers();
 }
 

@@ -28,7 +28,7 @@ import { commit } from './core.js';
 import { openScanner, isScannerOpen } from './scanner.js';
 import { isAndroidApp, isTouch, saveBlob, onSaveDone, openDownloads, printPdf, onIncomingFiles, initBackButton, defaultPdfStatus, openAppSettings, removeTestPdf } from './platform.js';
 
-const VERSION = '1.16.0';
+const VERSION = '1.16.1';
 const desktop = window.atelierDesktop;
 if (desktop) document.body.classList.add('is-desktop');
 const isMobile = () => window.innerWidth < 860;
@@ -415,11 +415,15 @@ if (isAndroidApp) {
   $('[data-act="flat"]').textContent = 'Enregistrer un PDF aplati (sans texte caché)…';
   $('.drop-hint').hidden = true;
   // PDF ouverts depuis une autre application ; photos partagées vers Atelier PDF → scanner
+  let incoming = null;
   onIncomingFiles(async files => {
     const pdfs = files.filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
     const imgs = files.filter(f => !pdfs.includes(f));
     if (pdfs.length) handleFiles(pdfs);
     if (imgs.length && !isScannerOpen()) scanNew(imgs);
+  }, {
+    loading: on => { if (on) incoming ||= toast('Réception du fichier…', { duration: 120000 }); else { incoming?.remove(); incoming = null; } },
+    failed: () => toast('Le fichier reçu n\'a pas pu être lu (fichier inaccessible, trop lourd ou d\'un autre type).', { error: true, duration: 8000 }),
   });
   // lecteur PDF par défaut : menu ⋮ et rappel sur l'écran d'accueil
   $('[data-act="default"]').hidden = false;

@@ -1,20 +1,27 @@
 // Fabrication du PDF final, impression des pages choisies, export en images
 import { arrowHead } from './viewer.js';
-import { savedToast, state, emit, PDFLib, fontkit, pdfjsLib, PDFJS_OPTS, h, toast, downloadBlob, layoutText, ASC, pdfColor, mul, inv, sanitize, sleep, fmtPages, STD_FONTS, customVariant, variantKey, fakeSemiStroke } from './core.js';
+import { savedToast, state, emit, PDFLib, fontkit, pdfjsLib, PDFJS_OPTS, h, toast, downloadBlob, layoutText, ASC, pdfColor, mul, inv, sanitize, sleep, fmtPages, STD_FONTS, customVariant, variantKey, fakeSemiStroke, pageImage, wide, loadWide, usesWide, checkText, missingChars, warnMissing } from './core.js';
 import { modal, pagePicker, summaryText } from './ui.js';
 import { facesFromBytes } from './fontnames.js';
 import { thumbFor } from './pagesPanel.js';
 import { layerLines, drawLayer } from './ocrlayer.js';
 import { watermarkLayout } from './watermark.js';
 import { sealed } from './protect.js';
+import { purge, replaceByImages, doubtfulPages, flattenForm, detachLinks, relinkPage, readOutline, mapOutline, writeOutline, copyInfo, copyAttachments } from './pdfclean.js';
 
 const { PDFDocument, degrees, StandardFonts, pushGraphicsState, popGraphicsState, concatTransformationMatrix, BlendMode,
   PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList } = PDFLib;
+
+// les apparences des champs sont déjà faites par fillForm
+const SAVE = { useObjectStreams: true, updateFieldAppearances: false };
 
 /** Construit le PDF final pour les pages demandées (toutes par défaut). */
 export async function buildPdf(pageIds = null, onProgress) {
   const pages = pageIds ? pageIds.map(id => state.pages.find(p => p.id === id)) : state.pages;
   const usedSrc = [...new Set(pages.filter(p => p.src).map(p => p.src))];
+
+  // polices prêtes avant de dessiner ; caractères impossibles signalés
+  for (const p of pages) for (const o of p.objects) if (o.text) await checkText(o.type === 'text' ? o : { font: 'helvetica', bold: true, text: o.text });
 
   // 1. sources : formulaires remplis
   const srcDocs = new Map();
@@ -22,7 +29,7 @@ export async function buildPdf(pageIds = null, onProgress) {
     const src = state.sources.get(sid);
     if (src.raster) { srcDocs.set(sid, null); continue; }
     const doc = await PDFDocument.load(src.bytes, { updateMetadata: false });
-    fillForm(doc, src);
+    await fillForm(doc, src);
     srcDocs.set(sid, doc);
   }
 
@@ -36,7 +43,8 @@ export async function buildPdf(pageIds = null, onProgress) {
     out = srcDocs.get(only);
     out.getPages().forEach(pg => outPages.push(pg));
   } else {
-    for (const [sid, doc] of srcDocs) if (doc) flattenForm(doc);
+    const marks = new Map();
+    for (const [sid, doc] of srcDocs) if (doc) { marks.set(sid, readOutline(doc)); flattenForm(doc); detachLinks(doc); }
     out = await PDFDocument.create();
     const copied = new Map(); // "src|index" -> nombre de copies déjà utilisées
     // copie groupée par source pour partager polices et images
@@ -60,6 +68,13 @@ export async function buildPdf(pageIds = null, onProgress) {
       }
       outPages.push(pg);
     }
+    // liens, signets, titre, auteur et pièces jointes du document d'origine
+    const refOf = sid => ix => outPages[pages.findIndex(p => p.src === sid && p.index === ix)]?.ref;
+    pages.forEach((p, i) => { if (p.src) relinkPage(outPages[i], refOf(p.src)); });
+    writeOutline(out, [...marks].flatMap(([sid, m]) => mapOutline(m, refOf(sid))));
+    const docs = [...srcDocs.values()].filter(Boolean);
+    if (usedSrc.length === 1 && docs.length) copyInfo(docs[0], out);
+    if (!pageIds) copyAttachments(docs, out);
   }
   out.registerFontkit(fontkit);
 
@@ -77,7 +92,8 @@ export async function buildPdf(pageIds = null, onProgress) {
   }
   out.setProducer('Atelier PDF');
   out.setModificationDate(new Date());
-  const bytes = await out.save({ useObjectStreams: true });
+  if (!identity) await purge(out); // rien des pages retirées ne reste dans le fichier
+  const bytes = await out.save(SAVE);
   // caviardage : les pages concernées deviennent des images, rien ne subsiste sous les zones noires
   const redacted = pages.map((p, i) => p.objects.some(o => o.type === 'redact') ? i : -1).filter(i => i >= 0);
   return redacted.length ? flattenPages(bytes, redacted) : bytes;
@@ -86,33 +102,19 @@ export async function buildPdf(pageIds = null, onProgress) {
 /** Remplace les pages indiquées par leur image (texte, images et champs d'origine supprimés). */
 async function flattenPages(bytes, indexes) {
   const task = pdfjsLib.getDocument({ ...PDFJS_OPTS, data: bytes.slice() });
-  const pdf = await task.promise;
-  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-  // champs de formulaire de ces pages : supprimés (leur contenu resterait lisible dans le fichier)
   try {
-    const form = doc.getForm(), refs = new Set(indexes.map(i => doc.getPage(i).ref.toString()));
-    for (const f of form.getFields()) {
-      const onPage = f.acroField.getWidgets().some(w => { const p = w.P(); return p && refs.has(p.toString()); });
-      if (onPage) form.removeField(f);
+    const pdf = await task.promise, doc = await PDFDocument.load(bytes, { updateMetadata: false }), items = [];
+    for (const i of [...indexes, ...doubtfulPages(doc, indexes)]) {
+      const im = await pageImage(await pdf.getPage(i + 1), 220);
+      items.push({ index: i, jpg: im.bytes, w: im.w, h: im.h });
     }
-  } catch (e) { console.warn('Champs', e); }
-  for (const i of indexes) {
-    const page = await pdf.getPage(i + 1);
-    const vp1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: 220 / 72 });
-    const c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
-    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-    await page.render({ canvas: c, viewport: vp, annotationMode: pdfjsLib.AnnotationMode.ENABLE }).promise;
-    const jpg = await doc.embedJpg(await (await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9))).arrayBuffer());
-    c.width = c.height = 0;
-    doc.removePage(i);
-    const np = doc.insertPage(i, [vp1.width, vp1.height]);
-    np.drawImage(jpg, { x: 0, y: 0, width: vp1.width, height: vp1.height });
-  }
-  task.destroy();
-  return doc.save({ useObjectStreams: true });
+    await replaceByImages(doc, items);
+    return await doc.save(SAVE);
+  } finally { task.destroy(); }
 }
 
-function fillForm(doc, src) {
+/** Valeurs saisies → champs du PDF, avec leur apparence. Un champ qui pose problème n'empêche pas d'enregistrer les autres. */
+async function fillForm(doc, src) {
   if (!src.fields?.length) return;
   let form; try { form = doc.getForm(); } catch { return; }
   const done = new Set();
@@ -122,34 +124,45 @@ function fillForm(doc, src) {
     if (JSON.stringify(v) === JSON.stringify(o)) continue;
     try {
       const field = form.getFieldMaybe(f.name); if (!field) continue;
-      if (field instanceof PDFTextField) {
-        let t = v || '';
-        try { field.setText(t); } catch { field.setText(t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x20-\x7e\n]/g, '?')); }
-      } else if (field instanceof PDFCheckBox) v ? field.check() : field.uncheck();
+      if (field instanceof PDFTextField) field.setText(v || '');
+      else if (field instanceof PDFCheckBox) v ? field.check() : field.uncheck();
       else if (field instanceof PDFRadioGroup) { if (v) field.select(v); else field.clear(); }
       else if (field instanceof PDFDropdown || field instanceof PDFOptionList) { if (v) field.select(v); else field.clear(); }
-    } catch (e) { console.warn('Champ non rempli', f.name, e); }
+    } catch (e) { console.warn('Champ non rempli', f.name, e); toast(`Le champ « ${f.name} » n'a pas pu être rempli.`, { error: true, duration: 8000 }); }
   }
-  try { form.updateFieldAppearances(); } catch (e) { console.warn(e); }
-}
-function flattenForm(doc) {
-  try { const form = doc.getForm(); if (form.getFields().length) form.flatten({ updateFieldAppearances: false }); }
-  catch (e) { console.warn('Aplatissement impossible', e); }
+  const std = form.getDefaultFont(); let big = null;
+  for (const field of form.getFields()) {
+    try {
+      if (!field.needsAppearancesUpdate()) continue;
+      const text = field instanceof PDFTextField ? field.getText() || '' : field.getSelected instanceof Function ? [field.getSelected()].flat().filter(Boolean).join('') : '';
+      if (!(field instanceof PDFTextField || field instanceof PDFDropdown || field instanceof PDFOptionList) || !missingChars(text, std).length) { field.defaultUpdateAppearances(std); continue; }
+      // lettres absentes de la police standard : police élargie
+      await loadWide();
+      if (!big) { doc.registerFontkit(fontkit); big = await doc.embedFont(wide.bytes.r, { subset: true }); }
+      const lost = missingChars(text, big);
+      if (!lost.length) { field.updateAppearances(big); continue; }
+      warnMissing(lost);
+      if (field instanceof PDFTextField) {
+        // le champ garde la vraie valeur ; seul son dessin remplace ces caractères
+        field.setText(sanitize(text, big)); field.updateAppearances(big); field.acroField.setValue(PDFLib.PDFHexString.fromText(text));
+      }
+    } catch (e) { console.warn('Apparence du champ', field.getName(), e); }
+  }
 }
 
 async function rasterPage(out, p) {
-  const src = state.sources.get(p.src);
-  const pdfPage = await src.pdf.getPage(p.index + 1);
-  const vp = pdfPage.getViewport({ scale: 200 / 72 });
-  const c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
-  await pdfPage.render({ canvas: c, viewport: vp, annotationMode: pdfjsLib.AnnotationMode.ENABLE }).promise;
-  const jpg = await out.embedJpg(await (await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9))).arrayBuffer());
+  const im = await pageImage(await state.sources.get(p.src).pdf.getPage(p.index + 1), 200);
   const pg = out.addPage([p.w, p.h]);
-  pg.drawImage(jpg, { x: 0, y: 0, width: p.w, height: p.h });
+  pg.drawImage(await out.embedJpg(im.bytes), { x: 0, y: 0, width: p.w, height: p.h });
   return pg;
 }
 
 async function getFont(out, o, cache) {
+  if (usesWide(o)) {
+    const vk = variantKey(o), key = 'wide:' + vk;
+    if (!cache.has(key)) cache.set(key, await out.embedFont(wide.bytes[vk], { subset: true }));
+    return cache.get(key);
+  }
   const custom = !STD_FONTS[o.font] && state.fonts.get(o.font);
   const vk = custom ? customVariant(o) : variantKey(o);
   const key = (custom ? o.font : STD_FONTS[o.font] ? o.font : 'helvetica') + ':' + vk;
@@ -190,7 +203,7 @@ async function drawObjects(out, pg, p, view, fontCache, imgCache, scan = []) {
   // le filigrane passe par-dessus tout le reste
   for (const o of [...p.objects].sort((a, b) => (a.type === 'watermark') - (b.type === 'watermark'))) {
     if (o.type === 'watermark') {
-      const L = watermarkLayout(o, p), font = await getFont(out, { font: 'helvetica', bold: true }, fontCache);
+      const L = watermarkLayout(o, p), font = await getFont(out, { font: 'helvetica', bold: true, text: o.text }, fontCache);
       const a = -L.angle * Math.PI / 180, dx = -L.width / 2, dy = -L.size * 0.36; // repère PDF : sens inverse, vers le haut
       for (const c of L.at) pg.drawText(L.text, { x: c.x + dx * Math.cos(a) - dy * Math.sin(a), y: H - c.y + dx * Math.sin(a) + dy * Math.cos(a),
         size: L.size, font, color: pdfColor(o.color), opacity: o.opacity, rotate: degrees(-L.angle) });
@@ -231,8 +244,7 @@ async function drawObjects(out, pg, p, view, fontCache, imgCache, scan = []) {
         pg.drawEllipse({ x: o.x + o.w / 2, y: H - o.y - o.h / 2, xScale: Math.max(0, o.w / 2 - sw / 2), yScale: Math.max(0, o.h / 2 - sw / 2), borderColor: color, borderWidth: sw });
       }
     } else if (o.type === 'stamp') {
-      if (!fontCache.has('__stamp')) fontCache.set('__stamp', await out.embedFont(PDFLib.StandardFonts.HelveticaBold));
-      const font = fontCache.get('__stamp'), color = pdfColor(o.color), bw = Math.max(1, o.h * 0.075);
+      const font = await getFont(out, { font: 'helvetica', bold: true, text: o.text }, fontCache), color = pdfColor(o.color), bw = Math.max(1, o.h * 0.075);
       pg.drawRectangle({ x: o.x + bw / 2, y: H - o.y - o.h + bw / 2, width: o.w - bw, height: o.h - bw, borderColor: color, borderWidth: bw, opacity: 0, borderOpacity: 0.92 });
       const size = o.h * 0.48, txt = sanitize(o.text, font);
       const tw = font.widthOfTextAtSize(txt, size);
@@ -284,14 +296,8 @@ export async function buildFlatPdf() {
   const out = await PDFDocument.create();
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
-    const vp1 = page.getViewport({ scale: 1 });
-    const vp = page.getViewport({ scale: 200 / 72 });
-    const c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
-    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-    await page.render({ canvas: c, viewport: vp, annotationMode: pdfjsLib.AnnotationMode.ENABLE }).promise;
-    const jpg = await out.embedJpg(await (await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9))).arrayBuffer());
-    out.addPage([vp1.width, vp1.height]).drawImage(jpg, { x: 0, y: 0, width: vp1.width, height: vp1.height });
-    c.width = c.height = 0;
+    const im = await pageImage(page, 200);
+    out.addPage([im.w, im.h]).drawImage(await out.embedJpg(im.bytes), { x: 0, y: 0, width: im.w, height: im.h });
   }
   task.destroy();
   out.setProducer('Atelier PDF');
@@ -322,13 +328,8 @@ async function printViaImages(bytes) {
   const dpi = pdf.numPages > 40 ? 150 : 300;
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
-    const vp1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: dpi / 72 });
-    const c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
-    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-    await page.render({ canvas: c, viewport: vp, annotationMode: pdfjsLib.AnnotationMode.ENABLE }).promise;
-    const url = URL.createObjectURL(await new Promise(r => c.toBlob(r, 'image/png')));
-    imgs.push({ url, w: vp1.width, h: vp1.height });
-    c.width = c.height = 0;
+    const im = await pageImage(page, dpi, { mime: 'image/png' });
+    imgs.push({ url: URL.createObjectURL(im.blob), w: im.w, h: im.h });
   }
   task.destroy();
   const frame = h('iframe', { style: { position: 'fixed', right: '0', bottom: '0', width: '1px', height: '1px', border: '0', opacity: '0' }, title: 'impression' });

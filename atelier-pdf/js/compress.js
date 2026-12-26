@@ -1,6 +1,6 @@
 // Réduire la taille d'un PDF : les images trop grandes sont réduites et recompressées, le texte reste du
 // texte (sélectionnable, net à l'impression). En option : toutes les pages converties en images.
-import { savedToast, state, h, toast, PDFLib, pdfjsLib, PDFJS_OPTS, downloadBlob } from './core.js';
+import { savedToast, state, h, toast, PDFLib, pdfjsLib, PDFJS_OPTS, downloadBlob, pageImage } from './core.js';
 import { modal } from './ui.js';
 import { buildPdf } from './export.js';
 import { sealed } from './protect.js';
@@ -73,7 +73,7 @@ export async function optimizeImages(bytes, { dpi, q }, onProgress) {
     let source = null;
     try {
       if (f.length === 1 && f[0] === 'DCTDecode') {
-        source = await createImageBitmap(new Blob([img.contents], { type: 'image/jpeg' }));
+        source = await createImageBitmap(new Blob([img.contents], { type: 'image/jpeg' }), { imageOrientation: 'none' }); // comme les lecteurs PDF
       } else if (f.length && f.every(x => RAW_FILTERS.has(x)) && bpc instanceof PDFNumber && bpc.asNumber() === 8 && !d.get(PDFName.of('DecodeParms'))) {
         const raw = decodePDFRawStream(img).decode();
         if (raw.length < W * H * n) continue;
@@ -105,13 +105,8 @@ export async function pagesAsImages(bytes, { dpi, q }, onProgress) {
   for (let i = 1; i <= pdf.numPages; i++) {
     onProgress?.(i / pdf.numPages);
     const page = await pdf.getPage(i);
-    const vp1 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: dpi / 72 });
-    const c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
-    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
-    await page.render({ canvas: c, viewport: vp, annotationMode: pdfjsLib.AnnotationMode.ENABLE }).promise;
-    const jpg = await out.embedJpg(await (await new Promise(r => c.toBlob(r, 'image/jpeg', q))).arrayBuffer());
-    out.addPage([vp1.width, vp1.height]).drawImage(jpg, { x: 0, y: 0, width: vp1.width, height: vp1.height });
-    c.width = c.height = 0;
+    const im = await pageImage(page, dpi, { quality: q });
+    out.addPage([im.w, im.h]).drawImage(await out.embedJpg(im.bytes), { x: 0, y: 0, width: im.w, height: im.h });
   }
   task.destroy();
   out.setProducer('Atelier PDF');

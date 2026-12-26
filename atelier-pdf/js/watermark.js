@@ -11,7 +11,7 @@ const SIZES = { s: 0.42, m: 0.62, l: 0.82 };
 
 /** Emplacements du texte : { text, size, width, angle (sens horaire, degrés), at: [{ x, y }] (centres, repère de la page) }. */
 export function watermarkLayout(o, p) {
-  const font = metricFont(FONT), text = sanitize(o.text || '', font);
+  const font = metricFont({ ...FONT, text: o.text }), text = sanitize(o.text || '', font);
   const rot = ((p.rot % 360) + 360) % 360, dw = rot % 180 ? p.h : p.w, dh = rot % 180 ? p.w : p.h;
   const one = Math.max(0.1, font.widthOfTextAtSize(text, 1));
   const tilt = o.style === 'flat' ? 0 : Math.atan2(dh, dw);

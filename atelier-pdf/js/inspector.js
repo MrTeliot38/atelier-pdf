@@ -458,7 +458,8 @@ function toolPanel(tool) {
   }
   if (tool === 'redact') return [h('h2', {}, 'Caviarder'),
     h('p', { class: 'help' }, T('Tracez un rectangle', 'Tracez du doigt un rectangle') + ' sur chaque information à faire disparaître (nom, adresse, montant…).'),
-    h('p', { class: 'help' }, 'À l\'enregistrement, au partage ou à l\'impression, les pages caviardées sont converties en image : ce qui se trouve sous les zones noires est définitivement effacé du fichier (impossible à retrouver par copier-coller ou recherche). Les autres pages ne changent pas.')];
+    h('p', { class: 'help' }, 'À l\'enregistrement, au partage ou à l\'impression, les pages caviardées sont converties en image : ce qui se trouve sous les zones noires est définitivement effacé du fichier (impossible à retrouver par copier-coller ou recherche). Les autres pages ne changent pas.'),
+    h('p', { class: 'help' }, 'Les pièces jointes du document sont aussi retirées. Vérifiez vous-même le nom du fichier, le titre du document et les signets : ils ne sont pas caviardés.')];
   if (tool === 'annot') {
     const A = state.annot;
     const kinds = h('div', { class: 'annot-kinds', role: 'radiogroup', 'aria-label': 'Type d\'annotation' }, ...SHAPES.map(x => h('button', { type: 'button', class: 'annot-kind', role: 'radio', 'aria-checked': A.kind === x.v, title: x.t,

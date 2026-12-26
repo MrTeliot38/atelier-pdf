@@ -983,4 +983,17 @@ export default {
   'À gauche': 'Left',
   'À droite': 'Right',
   '« Organiser » affiche toutes les pages en grand : glissez-les pour changer l\'ordre, touchez-les pour agir sur plusieurs à la fois. Le bouton ⋮ d\'une page permet de l\'extraire en PDF, de la déplacer, de la pivoter ou de la supprimer.': '“Organize” shows all pages larger: drag them to change the order, tap them to act on several at once. The ⋮ button of a page lets you extract it to PDF, move it, rotate it or delete it.',
+
+  // 1.16.1
+  'Caractères impossibles à écrire dans le PDF, remplacés par « ? » : {0}': 'Characters that cannot be written in the PDF, replaced with “?”: {0}',
+  'Le champ « {0} » n\'a pas pu être rempli.': 'The “{0}” field could not be filled in.',
+  'Ce document porte une signature électronique. Si vous l\'enregistrez ici, elle ne sera plus valable : gardez bien l\'original.': 'This document has an electronic signature. If you save it here, the signature will no longer be valid: keep the original.',
+  'Document signé électroniquement': 'Electronically signed document',
+  'Enregistrer par-dessus ce fichier rendrait sa signature électronique invalide. Enregistrez plutôt vos modifications dans une copie.': 'Saving over this file would make its electronic signature invalid. Save your changes in a copy instead.',
+  'Enregistrer une copie…': 'Save a copy…',
+  'Remplacer l\'original': 'Replace the original',
+  'Réception du fichier…': 'Receiving the file…',
+  'Le fichier reçu n\'a pas pu être lu (fichier inaccessible, trop lourd ou d\'un autre type).': 'The received file could not be read (unavailable, too large or of another type).',
+  'page trop grande pour cet appareil': 'page too large for this device',
+  'Les pièces jointes du document sont aussi retirées. Vérifiez vous-même le nom du fichier, le titre du document et les signets : ils ne sont pas caviardés.': 'The document\'s attachments are removed too. Check the file name, document title and bookmarks yourself: they are not redacted.',
 };

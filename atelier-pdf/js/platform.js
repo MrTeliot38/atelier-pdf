@@ -62,12 +62,15 @@ export const canNativePrint = () => !!native;
 export function onSaveDone(cb) { native?.addListener('saveDone', cb); }
 
 /** Fichiers reçus d'autres applications (« Ouvrir avec », « Partager vers »). */
-export function onIncomingFiles(cb) {
+export function onIncomingFiles(cb, { loading = () => {}, failed = () => {} } = {}) {
   if (!native) return;
   const pull = async () => {
     try {
       const r = await native.getPendingFiles();
-      const files = (r && r.files || []).map(f => {
+      loading(!!r?.reading);
+      const all = r && r.files || [];
+      if (all.some(f => f.error)) failed();
+      const files = all.filter(f => !f.error).map(f => {
         const bin = atob(f.data), u8 = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
         return new File([u8], f.name, { type: f.mime });
@@ -76,6 +79,7 @@ export function onIncomingFiles(cb) {
     } catch (e) { console.error(e); }
   };
   native.addListener('filesPending', pull);
+  native.addListener('filesLoading', pull);
   pull();
 }
 

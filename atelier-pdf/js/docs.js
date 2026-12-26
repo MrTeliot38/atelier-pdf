@@ -2,6 +2,7 @@
 import { state, pdfjsLib, PDFJS_OPTS, PDFLib, uid, emit, commit, resetHistory, toast, baseName } from './core.js';
 import { promptDialog } from './ui.js';
 import { unlockedBytes } from './protect.js';
+import { signedFields } from './pdfclean.js';
 
 const A4 = [595.28, 841.89];
 
@@ -40,15 +41,16 @@ export async function loadPdfSource(bytes, name, { keepId, quiet } = {}) {
     views.push({ w: vp.width, h: vp.height, transform: vp.transform, rotate: page.rotate });
   }
   // pdf-lib saura-t-il réécrire ce fichier ? Sinon on passera par une image.
-  let raster = rasterOnly;
+  let raster = rasterOnly, signed = new Set();
   if (!raster) {
-    try { await PDFLib.PDFDocument.load(bytes, { updateMetadata: false }); }
+    try { signed = signedFields(await PDFLib.PDFDocument.load(bytes, { updateMetadata: false })); }
     catch (e) { raster = true; }
   }
-  const src = { id, name, bytes, pdf, task, views, raster, fields: null, password: password || null };
+  const src = { id, name, bytes, pdf, task, views, raster, fields: null, password: password || null, signed };
   state.sources.set(id, src);
   await loadFormFields(src);
   if (raster && !quiet) toast('Ce PDF est protégé ou inhabituel : l\'export se fera en haute résolution image.', { duration: 6000 });
+  if (signed.size && !quiet) toast('Ce document porte une signature électronique. Si vous l\'enregistrez ici, elle ne sera plus valable : gardez bien l\'original.', { duration: 10000 });
   return views.map((v, i) => ({ id: uid('p'), src: id, index: i, w: v.w, h: v.h, rot: 0, objects: [] }));
 }
 
@@ -69,7 +71,7 @@ async function loadFormFields(src) {
       const [ax, ay] = P(a.rect[0], a.rect[1]), [bx, by] = P(a.rect[2], a.rect[3]);
       const rect = { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(bx - ax), h: Math.abs(by - ay) };
       const key = src.id + '|' + a.fieldName;
-      const f = { key, index: i, kind, rect, name: a.fieldName, readOnly: !!a.readOnly, multiline: !!a.multiLine, maxLen: a.maxLen || 0,
+      const f = { key, index: i, kind, rect, name: a.fieldName, readOnly: !!a.readOnly, signed: src.signed.has(a.fieldName), multiline: !!a.multiLine, maxLen: a.maxLen || 0,
         exportValue: a.exportValue, buttonValue: a.buttonValue, options: a.options || [], comb: !!a.comb, align: a.textAlignment || 0,
         fontSize: a.defaultAppearanceData?.fontSize || 0 };
       if (!(key in state.formOriginal)) {
@@ -101,6 +103,28 @@ export function blankPage(ref) {
   return { id: uid('p'), src: null, index: null, w, h: hh, rot: 0, objects: [] };
 }
 
+const fromDataUrl = url => Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), c => c.charCodeAt(0));
+/**
+ * Photo JPEG : sens de prise de vue (1 = droite) et fichier sans ses informations cachées (position GPS, appareil, date).
+ * Les lecteurs PDF ignorent le sens noté dans la photo : elle doit être redressée avant d'entrer dans le document.
+ */
+export function readJpeg(b) {
+  let orientation = 1; const keep = [b.subarray(0, 2)];
+  for (let i = 2; i + 4 <= b.length && b[i] === 0xff;) {
+    const m = b[i + 1], end = i + 2 + ((b[i + 2] << 8) | b[i + 3]);
+    if (m === 0xda || m === 0xff) { keep.push(b.subarray(i)); break; }
+    const s = b.subarray(i, end);
+    if (m === 0xe1 && s[4] === 0x45 && s[5] === 0x78 && s.length > 18) {
+      const v = new DataView(s.buffer, s.byteOffset + 10, s.length - 10), le = v.getUint16(0) === 0x4949;
+      try { const d = v.getUint32(4, le); for (let k = 0, n = v.getUint16(d, le); k < n; k++) if (v.getUint16(d + 2 + k * 12, le) === 0x112) orientation = v.getUint16(d + 10 + k * 12, le); } catch { /* informations abîmées */ }
+    }
+    if (!(m === 0xe1 || m === 0xed || m === 0xfe)) keep.push(s);
+    i = end;
+  }
+  return { orientation: orientation >= 1 && orientation <= 8 ? orientation : 1, blob: new Blob(keep, { type: 'image/jpeg' }) };
+}
+const toDataUrl = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+
 /** Enregistre une image (fichier ou dataURL) ; les images non JPEG/PNG sont converties. */
 export async function addImageAsset(fileOrUrl, opts = {}) {
   let url = typeof fileOrUrl === 'string' ? fileOrUrl : await new Promise((res, rej) => {
@@ -111,7 +135,8 @@ export async function addImageAsset(fileOrUrl, opts = {}) {
   // réduit les très grandes photos, convertit WebP/GIF en JPEG/PNG
   const maxSide = opts.maxSide || 3000;
   const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
-  if (scale < 1 || !/image\/(png|jpeg)/.test(mime)) {
+  const jpeg = mime === 'image/jpeg' ? readJpeg(fromDataUrl(url)) : null;
+  if (scale < 1 || jpeg?.orientation > 1 || !/image\/(png|jpeg)/.test(mime)) {
     const c = document.createElement('canvas');
     c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
     const ctx = c.getContext('2d');
@@ -120,7 +145,7 @@ export async function addImageAsset(fileOrUrl, opts = {}) {
     ctx.drawImage(img, 0, 0, c.width, c.height);
     mime = keepAlpha ? 'image/png' : 'image/jpeg';
     url = c.toDataURL(mime, 0.9);
-  }
+  } else if (jpeg) url = await toDataUrl(jpeg.blob);
   const id = uid('a');
   const asset = { id, dataUrl: url, mime, w: img.naturalWidth * scale, h: img.naturalHeight * scale };
   state.assets.set(id, asset);

@@ -3,6 +3,7 @@ import { state, h, toast, fmtPages, downloadBlob, savedToast, PDFLib } from './c
 import { modal } from './ui.js';
 import { buildPdf } from './export.js';
 import { sealed } from './protect.js';
+import { purge, flattenForm, detachLinks, relinkPage, readOutline, mapOutline, writeOutline } from './pdfclean.js';
 
 /** « 1-3, 5, 8-10 » → [[0,1,2],[4],[7,8,9]] (indices de pages). Renvoie { groups } ou { error }. */
 export function parseRanges(text, n) {
@@ -129,11 +130,14 @@ export async function splitPdf(groups, prefix, progress = () => {}) {
   const ids = state.pages.map(p => p.id);
   const full = await PDFLib.PDFDocument.load(await buildPdf(ids, p => progress(p * 0.4)));
   // les champs de formulaire remplis sont figés dans chaque fichier (sinon ils seraient perdus en route)
-  try { const f = full.getForm(); if (f.getFields().length) f.flatten(); } catch (e) { console.warn('Formulaire', e); }
+  const marks = readOutline(full); flattenForm(full); detachLinks(full);
   const files = [];
   for (let k = 0; k < groups.length; k++) {
     const doc = await PDFLib.PDFDocument.create();
     for (const pg of await doc.copyPages(full, groups[k])) doc.addPage(pg);
+    const refOf = ix => doc.getPages()[groups[k].indexOf(ix)]?.ref;
+    doc.getPages().forEach(pg => relinkPage(pg, refOf)); writeOutline(doc, mapOutline(marks, refOf));
+    await purge(doc); // un lien vers une page d'un autre fichier ne doit pas l'emporter avec lui
     doc.setProducer('Atelier PDF'); doc.setTitle(`${prefix} (${fmtPages(groups[k].length)})`);
     files.push({ name: fileNameFor(prefix, groups[k], k, groups.length), bytes: await sealed(await doc.save({ useObjectStreams: true })) });
     progress(0.4 + 0.6 * (k + 1) / groups.length);

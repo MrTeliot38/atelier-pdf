@@ -1,7 +1,7 @@
 // Enregistrement (application Windows) et partage par e-mail / WhatsApp
 import { LANG } from './i18n.js';
 import { savedToast, state, emit, h, toast, svgIcon, downloadBlob } from './core.js';
-import { modal } from './ui.js';
+import { modal, confirmDialog } from './ui.js';
 import { buildPdf, buildFlatPdf, downloadPdf } from './export.js';
 import { sealed } from './protect.js';
 import { canShareFiles, shareBlob, isAndroidApp } from './platform.js';
@@ -13,6 +13,15 @@ const baseOf = p => p.split(/[\\/]/).pop().replace(/\.pdf$/i, '');
 /** Application Windows : « Enregistrer » réécrit le fichier ouvert ; « Enregistrer sous » demande où. */
 export async function savePdf(as = false) {
   if (!desktop) return downloadPdf();
+  // original signé électroniquement : on ne l'écrase pas sans prévenir
+  if (!as && state.filePath) {
+    const src = state.pages.map(p => state.sources.get(p.src)).find(s => s?.signed?.size && !s.replaceOk);
+    if (src) {
+      const r = await confirmDialog({ title: 'Document signé électroniquement', text: 'Enregistrer par-dessus ce fichier rendrait sa signature électronique invalide. Enregistrez plutôt vos modifications dans une copie.', ok: 'Enregistrer une copie…', extra: { label: 'Remplacer l\'original', value: 'replace' } });
+      if (!r) return;
+      if (r === 'replace') src.replaceOk = true; else as = true;
+    }
+  }
   const t = toast('Enregistrement…', { duration: 60000 });
   try {
     const bytes = await sealed(await buildPdf());

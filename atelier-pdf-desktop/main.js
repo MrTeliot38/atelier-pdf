@@ -376,10 +376,27 @@ ipcMain.on('new-window', guardOn(() => createWindow()));
 ipcMain.on('open-paths', guardOn((_e, paths) => openFromSystem((Array.isArray(paths) ? paths : []).filter(okFile))));
 
 /* ---------------- enregistrement ---------------- */
+/**
+ * Écrit d'abord un fichier temporaire à côté, puis le met à la place de l'ancien : une coupure pendant l'écriture
+ * ne peut plus abîmer le document. Si le dossier ou le fichier ne le permet pas, écriture directe comme avant.
+ */
+async function writeSafely(p, bytes) {
+  const data = Buffer.from(bytes);
+  let target = p; try { target = await fs.promises.realpath(p); } catch { /* nouveau fichier */ }
+  const tmp = path.join(path.dirname(target), `~${crypto.randomBytes(6).toString('hex')}.atelier.tmp`);
+  try {
+    const fd = await fs.promises.open(tmp, 'wx');
+    try { await fd.writeFile(data); await fd.sync(); } finally { await fd.close(); }
+    await fs.promises.rename(tmp, target);
+  } catch {
+    await fs.promises.rm(tmp, { force: true }).catch(() => {});
+    await fs.promises.writeFile(target, data);
+  }
+}
 const winOf = e => BrowserWindow.fromWebContents(e.sender);
 ipcMain.handle('file:save', guard(async (_e, p, bytes) => {
   if (!isAllowed(p) || !/\.pdf$/i.test(p)) throw new Error('Emplacement non autorisé : utilisez « Enregistrer sous ».');
-  await fs.promises.writeFile(p, Buffer.from(bytes)); return p;
+  await writeSafely(p, bytes); return p;
 }));
 ipcMain.handle('file:saveAs', guard(async (e, name, bytes, current) => {
   const r = await dialog.showSaveDialog(winOf(e), {
@@ -389,7 +406,7 @@ ipcMain.handle('file:saveAs', guard(async (e, name, bytes, current) => {
   });
   if (r.canceled || !r.filePath) return null;
   const out = /\.pdf$/i.test(r.filePath) ? r.filePath : r.filePath + '.pdf';
-  await fs.promises.writeFile(out, Buffer.from(bytes));
+  await writeSafely(out, bytes);
   allow(out); addRecent(out);
   return out;
 }));
@@ -417,6 +434,14 @@ ipcMain.handle('file:reveal', guard((_e, p) => { if ((isAllowed(p) || inShareDir
 
 /* ---------------- partage ---------------- */
 const shareDir = () => path.join(app.getPath('temp'), 'Atelier PDF');
+// Copies faites pour un partage : effacées au bout d'un jour (la messagerie ou WhatsApp peut encore en avoir besoin avant)
+async function purgeShared() {
+  let names = []; try { names = await fs.promises.readdir(shareDir()); } catch { return; }
+  for (const n of names) {
+    const p = path.join(shareDir(), n);
+    try { if (inShareDir(p) && Date.now() - (await fs.promises.stat(p)).mtimeMs > 24 * 3600e3) await fs.promises.rm(p, { force: true }); } catch { /* encore ouvert ailleurs */ }
+  }
+}
 // vrai seulement pour un fichier PDF placé par l'application dans son dossier de partage
 const inShareDir = p => { if (typeof p !== 'string') return false; const r = path.relative(shareDir(), path.resolve(p)); return !!r && !r.startsWith('..') && !path.isAbsolute(r) && !r.includes(path.sep) && /\.pdf$/i.test(r); };
 ipcMain.handle('share:prepare', guard(async (_e, name, bytes) => {
@@ -510,6 +535,7 @@ ipcMain.handle('defaults:open', guard(async () => {
 app.whenReady().then(() => {
   loadTheme();
   purgeOldPrintDirs();
+  purgeShared(); setInterval(purgeShared, 6 * 3600e3);
   protocol.handle('app', async req => {
     const u = new URL(req.url);
     if (u.host !== 'atelier') return new Response('Interdit', { status: 403 });

@@ -66,6 +66,7 @@ public class AtelierNativePlugin extends Plugin {
 
     private static final long MAX_BYTES = 300L * 1024 * 1024;
     private final List<JSObject> pending = new ArrayList<>();
+    private int reading = 0; // lectures en cours (protégé par pending)
 
     @Override
     public void load() {
@@ -112,17 +113,22 @@ public class AtelierNativePlugin extends Plugin {
         intent.setAction(Intent.ACTION_MAIN);
         intent.setData(null);
         intent.removeExtra(Intent.EXTRA_STREAM);
-        for (Uri u : uris) {
-            try {
-                JSObject f = readUri(u);
-                if (f == null) continue;
+        // lecture hors du fil principal : un fichier de Drive ou d'un message est parfois long à arriver,
+        // et l'écran ne doit pas rester bloqué pendant ce temps
+        synchronized (pending) { reading++; }
+        notifyListeners("filesLoading", new JSObject(), true);
+        new Thread(() -> {
+            for (Uri u : uris) {
+                JSObject f;
+                try { f = readUri(u); }
+                catch (Exception | OutOfMemoryError e) { f = null; }
+                if (f == null) { f = new JSObject(); f.put("error", true); }
                 synchronized (pending) { pending.add(f); }
-            } catch (Exception e) {
-                // fichier illisible : ignoré
             }
-        }
-        // la page vient chercher les fichiers elle-même (getPendingFiles) : pas de doublon
-        notifyListeners("filesPending", new JSObject(), true);
+            synchronized (pending) { reading--; }
+            // la page vient chercher les fichiers elle-même (getPendingFiles) : pas de doublon
+            notifyListeners("filesPending", new JSObject(), true);
+        }).start();
     }
 
     private JSObject readUri(Uri uri) throws Exception {
@@ -166,6 +172,7 @@ public class AtelierNativePlugin extends Plugin {
         }
         JSObject ret = new JSObject();
         ret.put("files", arr);
+        synchronized (pending) { ret.put("reading", reading > 0); }
         call.resolve(ret);
     }
 
